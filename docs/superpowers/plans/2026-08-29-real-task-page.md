@@ -25,6 +25,7 @@ Every task's requirements implicitly include this section.
 - **Every web `fetch` passes `credentials: "include"`.** Omitting it produces 401s that appear only in production.
 - **User-facing errors go through `userMessage(error, "action")`** from `@/lib/user-message`. Never hand-write "Failed to X" and never surface `error.message` in a toast.
 - **`author_id` references `users.id`**, never `users.email`.
+- **Permission keys are not type-checked.** `PermissionAction` is `type PermissionAction = string` (`types/rbac.ts:20`), so a misspelled key compiles cleanly and fails open or closed only at runtime. Every gate added in this plan needs a test that exercises it; `tsc` will not catch a typo.
 - **Web tests mock fetch the repo's way**, not with MSW. `msw` is in `package.json` but no test uses it and there is no `setupServer` — do not introduce one. Follow `components/auth/__tests__/email-verification-banner.test.tsx`:
 
   ```typescript
@@ -787,7 +788,13 @@ d("listComments visibility", () => {
 
     const [project] = await db
       .insert(projectTable)
-      .values({ name: "Vis Project", workspaceId: ws.id, slug: `vis-${Date.now()}` })
+      // projects.owner_id is NOT NULL - omitting it fails at insert.
+      .values({
+        name: "Vis Project",
+        workspaceId: ws.id,
+        ownerId: user.id,
+        slug: `vis-${Date.now()}`,
+      })
       .returning();
 
     const [task] = await db
@@ -1125,9 +1132,20 @@ Append to the chain in `apps/api/src/task-comments/index.ts`:
     async (c) => {
       const { taskId, body, visibility } = c.req.valid("json");
       const userEmail = c.get("userEmail");
+      const userId = c.get("userId");
 
-      const rate = await checkRateLimit(c, RATE_LIMITS.SEND_MESSAGE);
-      if (rate) return rate;
+      // checkRateLimit takes a userId and THROWS on limit - it does not
+      // return a response. This is the pattern task/index.ts:187 uses.
+      if (userId) {
+        try {
+          await checkRateLimit(userId, RATE_LIMITS.CREATE_COMMENT);
+        } catch {
+          return c.json(
+            { error: "Too many comments. Please wait a moment." },
+            429,
+          );
+        }
+      }
 
       const db = getDatabase();
       const [task] = await db
@@ -1149,17 +1167,14 @@ Append to the chain in `apps/api/src/task-comments/index.ts`:
         );
       }
 
-      const [author] = await db
-        .select({ id: userTable.id })
-        .from(userTable)
-        .where(eq(userTable.email, userEmail ?? ""))
-        .limit(1);
-      if (!author) return c.json({ error: "User not found" }, 404);
+      // No lookup needed: the auth middleware already sets userId
+      // (middlewares/secure-auth.ts:97).
+      if (!userId) return c.json({ error: "Authentication required" }, 401);
 
       const role = await resolveCallerRole(userEmail, task.projectId);
       const comment = await createComment({
         taskId,
-        authorId: author.id,
+        authorId: userId,
         role,
         body,
         requestedVisibility: visibility,
@@ -1170,7 +1185,7 @@ Append to the chain in `apps/api/src/task-comments/index.ts`:
   )
 ```
 
-Add the imports it needs: `checkRateLimit`, `RATE_LIMITS` from `../middlewares/chat-rate-limiter`, `userTable`, and `createComment`.
+Add the imports it needs: `checkRateLimit`, `RATE_LIMITS` from `../middlewares/chat-rate-limiter`, and `createComment`. `RATE_LIMITS.CREATE_COMMENT` already exists (chat-rate-limiter.ts:203) — do not add a new entry.
 
 - [ ] **Step 5: Run the tests**
 
@@ -2081,7 +2096,7 @@ alone. Removes the orphaned test for a comment component that never existed."
 - Consumes: `VisibilityControl` (Task 18), `useCreateComment` (Task 16)
 - Produces: `<CommentComposer taskId={...} projectMembers={...} />`
 
-> **`projectMembers` shape:** `{ id: string; name: string; email: string; role: UserRole }[]`. The `role` is required — Task 20's autocomplete filters on it. Source it from the existing workspace-members hook under `hooks/queries/workspace-user/`; if none exposes the role, add a fetcher for it in Task 16 rather than inferring the role client-side.
+> **`projectMembers` shape:** `{ id: string; name: string; email: string; role: UserRole }[]`. The `role` is required — Task 20's autocomplete filters on it. **Source:** the `getWorkspaceUsers` controller already selects `role` from `workspaceUserTable` and is routed under `/api/workspace-user`. No web hook consumes it yet, so add that fetcher and hook in Task 16. Never infer a role client-side.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -2246,7 +2261,7 @@ rather than rejected."
 - Consumes: `useGetTaskComments` (16), `CommentItem` (17), `CommentComposer` (19)
 - Produces: `<CommentThread taskId={...} projectId={...} canComment={...} />`
 
-> **`canComment`** comes from the web permissions hook (`lib/permissions/hooks.ts`) keyed on **`canCreateComments`** — the same key the server gates on in Task 9. The regenerated backend mirror from Task 6 is what keeps the two in agreement.
+> **`canComment`**: `useProjectPermissions` (`lib/permissions/hooks.ts:252`) returns a fixed set of booleans and has **no** comment entry. Add one line to it — `canComment: hasPermission("canCreateComments")` — matching the file's existing pattern, and read it from there. That is the same key the server gates on in Task 9; the backend mirror regenerated in Task 6 keeps the two in agreement.
 
 Every state this replaces currently lies. The replacements must not.
 
