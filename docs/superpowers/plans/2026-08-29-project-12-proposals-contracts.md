@@ -496,10 +496,21 @@ return the same thing, so links cannot be probed."
 **Interfaces:**
 - Produces: `GET /api/p/:token` → the proposal as the client sees it
 
-> **This router is unauthenticated by necessity.** It must be
-> mounted **outside** the auth middleware, and it is the only
-> thing in the program that is. Everything it returns is
-> deliberate; nothing is returned by default.
+> **This router is unauthenticated by necessity, and there is
+> no "outside" to mount it in.** Auth is applied globally at
+> `apps/api/src/index.ts:159` — `app.use("*", …)` — with an
+> **explicit allowlist** of public paths (`isPublicUserRoute`:
+> sign-in, two-factor verify, forgot-password, reset-password).
+>
+> **Add `/api/p/*` to that allowlist**, exactly as password
+> recovery already is, and for exactly the same stated reason:
+> the route authenticates its own caller with a single-purpose
+> token rather than a session. Put the reason in a comment
+> beside theirs — that block is the list of every hole in the
+> auth gate, and it must stay readable as one.
+
+Everything it returns is deliberate; nothing is returned by
+default.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -532,10 +543,29 @@ it("404s an expired, revoked, draft or withdrawn proposal", async () => {
   }
 });
 
-it("is rate-limited", async () => {
+it("is rate-limited by IP", async () => {
+  // NOT via checkRateLimit() - that takes a userId, and
+  // this caller has none. `middlewares/rate-limit.ts`
+  // already keys on x-forwarded-for / x-real-ip; use
+  // veryStrictRateLimit on this router.
   const codes = [];
-  for (let i = 0; i < 40; i++) codes.push((await app.request(`/api/p/${token}`)).status);
+  for (let i = 0; i < 40; i++) {
+    codes.push(
+      (await app.request(`/api/p/${token}`, {
+        headers: { "x-forwarded-for": "203.0.113.7" },
+      })).status,
+    );
+  }
   expect(codes).toContain(429);
+});
+
+it("sets no-store, so a revoked link cannot be re-read from cache", async () => {
+  // cache-headers.ts defaults to `private, no-cache,
+  // must-revalidate`, which is right for a session
+  // response. This one is a revocable document opened on
+  // devices you do not control.
+  const res = await app.request(`/api/p/${token}`);
+  expect(res.headers.get("cache-control")).toContain("no-store");
 });
 
 it("shows a tampered proposal as tampered, never silently re-rendered", async () => {
@@ -739,6 +769,58 @@ Nav item declares `permissions: ["canViewClients"]` so it is absent for external
 > no idea what Meridian is.** No dashboard chrome, no nav, no
 > login prompt. It is the only page in the product a stranger
 > sees, so it is also the whole first impression.
+
+> 🔴 **The router will redirect them to sign-in unless this is
+> fixed first.** `apps/web/src/routes/__root.tsx:23`
+> `beforeLoad` throws `redirect({ to: "/auth/sign-in" })` for
+> any unauthenticated visitor whose path is not exactly `/`
+> and does not **contain the substring** `"auth"`. A prospect
+> opening `/p/<token>` is unauthenticated by definition, so
+> **the feature is dead on arrival without an explicit
+> exemption.** Fix that in Step 1 below, before building the
+> page.
+
+- [ ] **Step 0: Exempt the public route from the auth redirect**
+
+```typescript
+// apps/web/src/routes/__root.tsx, in beforeLoad
+// A prospect opening a proposal link has no account by
+// definition. This is the only unauthenticated page in the
+// product; it authenticates its own caller with a
+// single-purpose token, like /api/p/* on the server.
+const isPublicProposal = location.pathname.startsWith("/p/");
+if (isLandingPage || isPublicProposal) {
+  return;
+}
+```
+
+Write the failing test first:
+
+```typescript
+it("does not redirect an unauthenticated visitor away from /p/:token", async () => {
+  const result = await rootRoute.options.beforeLoad({
+    context: { user: null },
+    location: { pathname: "/p/abc123" },
+  });
+  expect(result).toBeUndefined();   // no redirect thrown
+});
+
+it("still redirects an unauthenticated visitor from the dashboard", async () => {
+  await expect(
+    rootRoute.options.beforeLoad({
+      context: { user: null },
+      location: { pathname: "/dashboard/projects" },
+    }),
+  ).rejects.toMatchObject({ to: "/auth/sign-in" });
+});
+```
+
+> While here, note but **do not fix**: the existing guard uses
+> `pathname.includes("auth")`, a substring match, so any path
+> containing "auth" anywhere escapes it. That is a
+> pre-existing weakness, not this project's to change — record
+> it for Project 0's inventory rather than widening this
+> task's blast radius.
 
 - [ ] **Step 1: Write the failing test**
 

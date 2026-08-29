@@ -107,6 +107,19 @@ that genuinely needs an unauthenticated link**, and the dead-surface
 inventory's warning about `file_shares`' `shareToken` applies with
 full force everywhere else.
 
+**Two gates have to let it through, and both currently
+refuse it:**
+
+- The API applies auth globally (`index.ts:159`,
+  `app.use("*", …)`) with an explicit allowlist of public
+  paths. `/api/p/*` joins that list, beside password
+  recovery, which is public for the same reason — it
+  authenticates its own caller with a token.
+- The web router redirects any unauthenticated visitor to
+  sign-in (`__root.tsx:23`) unless the path is `/` or
+  contains `"auth"`. `/p/*` needs an explicit exemption, or
+  the prospect never sees the page at all.
+
 Constraints, all of them:
 
 - **High-entropy opaque token**, one per proposal, stored hashed.
