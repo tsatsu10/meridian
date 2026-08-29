@@ -419,6 +419,7 @@ with four amendments from the dead-surface inventory:
 | D22 | **A proposal *is* the agreement; no separate contract object** | For this audience accepting a proposal is signing the contract. Splitting them duplicates lines, signature and audit for no gain. An MSA/SOW hierarchy is agency-enterprise shape and can arrive later as a parent link |
 | D23 | **Accepted terms are copied onto the engagement, never referenced** | A proposal records what was agreed on a date. If the engagement's rate changes in March, the proposal must still show what the client signed — the same principle as stamping rates onto time entries (D6) |
 | D24 | **Simple electronic signature, evidenced by an audit trail and a content hash** | Enforceability rests on consent, intent, attribution, retention and accuracy; eIDAS additionally requires the signature be linked to the signer *and the data*. Hashing what was sent is what makes it provable *what* was signed. Identity verification (SMS, ID documents, qualified certificates) is explicitly out of scope, and the product must not claim more |
+| D26 | **Payment terms live on the client (`payment_terms_days`, default 30) with an engagement override** | `invoices.due_at` had nothing to compute from — Project 1 modelled clients with no terms, so a due date would be hand-typed on every invoice or quietly null, which is an invoice that never becomes overdue. It is a commercial term like the rate, and one client can hold two engagements on different terms |
 | D25 | **The proposal link is the program's only unauthenticated route** | A prospect has no account, so there is no alternative. It is therefore constrained hard (§Project 12): high-entropy, hash-stored, expiring with `valid_until`, revocable, single-purpose, rate-limited by IP, `no-store`, and indistinguishable from a missing token. Every other feature that wants a public link is refused |
 
 ## 8. Open questions
@@ -693,14 +694,43 @@ materialisation, and timezone authority. `workspaces`
 gains a `timezone` column in Project 1.
 
 
-## 9. How the rest of this gets written
+## 9. State — 2026-08-29
 
-This document is the program. **Each project gets its own spec and
-TDD implementation plan, written just before it starts**, at the depth of
-the Project 4 plan (27 tasks, real test code, no placeholders).
+| # | Project | Spec | Plan | Executed |
+|---|---|---|---|---|
+| 0 | Honesty pass + inventory | ✅ | ✅ 5 tasks | — |
+| 1 | Clients & engagements | ✅ | ✅ 17 tasks | **2 of 17** |
+| 2 | Billable time & rates | ✅ | ✅ 12 tasks | — |
+| 12 | Proposals & contracts | ✅ | ✅ 9 tasks | — |
+| 3 | Invoicing & delivery | ✅ | ✅ 10 tasks | — |
+| 4 | The real task page | ✅ | ✅ 26 tasks | — |
+| 5–11, 13 | | ❌ | ❌ | — |
 
-Writing all eleven now would produce thousands of lines of tasks that go
-stale as the first three teach us what the model actually needs. Project 4's
-plan is the worked example of the depth to expect.
+**The whole first slice is planned.** Executed: Project 1's
+money helpers and the three tables.
 
-**Next artefact:** the Project 1 spec (clients & engagements).
+### The ratio is now the main risk
+
+Roughly **6,000 lines of plan against about 60 lines of code.**
+That is the wrong way round, and the evidence is in the plans
+themselves: every audit so far has found something the writing
+missed, and the misses are consistent in kind.
+
+| Found by | What it was |
+|---|---|
+| Executing P1 T2 | `db:push` needs a TTY and asks whether a new table is a *rename*; a skipped integration test looked green and proved nothing |
+| Auditing P12 | The public page would have been redirected to sign-in — the feature was dead on arrival |
+| Auditing P3 | A CSV assertion off by one doubled quote; `due_at` with nothing to compute from |
+| Auditing P1/P2 | The role reduction was sequenced sixth while two projects built permissions on the old matrix |
+
+**None of these were design errors.** They were specifics —
+an escaped string, a year parameter, a column nothing
+populates, an ordering. That is what writing produces fluently
+and wrongly, and what running catches immediately.
+
+**So: execute before planning further.** Projects 5–11 and 13
+stay unwritten deliberately. Each still gets its own spec and
+TDD plan, written just before it starts, at the depth of the
+Project 4 plan — real test code, no placeholders.
+
+**Next artefact:** none. **Next action:** Project 1, Task 3.
