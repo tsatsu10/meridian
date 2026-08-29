@@ -148,7 +148,20 @@ product must not claim to have sent anything it did not.
 
 ---
 
-## 10. Two things this project must repair
+## 10. One thing Project 1 did not foresee
+
+`invoices.due_at` has nothing to compute from. Project 1
+modelled clients with a billing address, a tax reference
+and a currency — **and no payment terms**, so a due date
+would be hand-typed on every invoice, or quietly left
+null, which is an invoice that never becomes overdue.
+
+**`payment_terms_days` is added here**: on the client
+(default 30), with a nullable override on the engagement.
+It is a commercial term like the rate, and one client can
+hold two engagements on different terms.
+
+## 11. Two things this project must repair
 
 1. **`countInvoicesForClient`** (`clients/lib/currency-guard.ts`)
    returns `0` — a seam Project 1 wrote deliberately so the
@@ -161,7 +174,7 @@ product must not claim to have sent anything it did not.
 Both are recorded in those projects' plans as notes for this
 one. Neither is optional.
 
-## 11. Known gaps at ship
+## 12. Known gaps at ship
 
 Stated rather than discovered later:
 
@@ -181,7 +194,7 @@ Stated rather than discovered later:
   and a missed scheduled run that silently stops billing is
   worse than a button.
 
-## 12. Done means
+## 13. Done means
 
 1. A T&M engagement's unbilled time becomes a draft invoice,
    grouped as chosen, rounded per line.
@@ -196,7 +209,7 @@ Stated rather than discovered later:
 7. A client's currency cannot change once invoiced — the
    guard is live, not inert.
 
-## 13. Risks
+## 14. Risks
 
 - **The stamping transaction is the whole product.** If lines
   are written and entries are not stamped, hours get billed

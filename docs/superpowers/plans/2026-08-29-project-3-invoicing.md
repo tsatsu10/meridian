@@ -18,6 +18,7 @@
 - **Depends on Projects 0, 1, 2 and 12.** `clients`/`engagements` (P1), `time_entries` with `is_billable`/`bill_rate`/`invoice_id` (P2), `lib/money.ts` (P1 T1), `workspace-day.ts` (P2 T4), the five-role set (P0 T5). Run them first rather than stubbing.
 - **Money is integer minor units. Time is seconds.** Reuse `apps/api/src/lib/money.ts` — including `roundUpSeconds`.
 - **An hour can never be billed twice.** Lines and entry-stamping are one transaction. This is the project.
+- **Inside a transaction, every write goes through `tx` — never `getDatabase()`.** The repo uses `db.transaction` in exactly one place today (`scripts/ensure-workspace-members-unique.ts`), never in a controller, so this is a new pattern in the request path and the failure mode is quiet: a helper that reaches for the singleton writes on a *different connection*, outside the transaction, and the atomicity is fake while every test still passes. Every helper the issuing path calls takes `tx` as its first argument.
 - **Numbering is settled (D12) — do not redesign it.** Counter row locked `FOR UPDATE` inside the issuing transaction. **Never a Postgres `SEQUENCE`**: `nextval()` is non-transactional and burns a number on rollback, producing exactly the gaps the design forbids.
 - **Rounding is per line, never per entry (D13).** Sum actual seconds in the line, then ceil to the engagement's increment.
 - **An issued invoice is immutable.** No edit path, no delete path. Corrections are void-and-reissue.
@@ -232,6 +233,19 @@ CREATE TABLE IF NOT EXISTS invoice_sequences (
   PRIMARY KEY (workspace_id, year)
 );
 
+-- Payment terms. Project 1 modelled clients without them,
+-- so due_at had nothing to compute from and would have
+-- been hand-typed on every invoice — or quietly left null,
+-- which is an invoice that never becomes overdue.
+--
+-- Days, on the client, with an engagement override: it is a
+-- commercial term like the rate, and one client can hold two
+-- engagements on different terms.
+ALTER TABLE clients
+  ADD COLUMN IF NOT EXISTS payment_terms_days integer NOT NULL DEFAULT 30;
+ALTER TABLE engagements
+  ADD COLUMN IF NOT EXISTS payment_terms_days integer;
+
 -- The foreign key Project 2 deferred to this project. Without
 -- it, invoice_id is a string that can point anywhere, and
 -- "billed" is unverifiable.
@@ -289,6 +303,13 @@ deferred here."
 
 **Interfaces:**
 - Produces: `allocateNumber(tx, { workspaceId, year }): Promise<string>` — **takes a transaction**, never opens its own
+
+> **Which year.** The calendar year of the issue instant
+> **in the workspace's timezone** (D19), via
+> `workspaceDay()` from Project 2 — never `new Date().getFullYear()`
+> on the server. An invoice issued at 23:30 on 31 December
+> in New York would otherwise take next year's sequence,
+> and the two sequences would interleave permanently.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -546,6 +567,23 @@ The task the project exists for.
 - [ ] **Step 1: Write the failing test**
 
 ```typescript
+it("sets a due date from the client's payment terms", async () => {
+  // net 30 by default, overridden per engagement.
+  // Without terms this would be hand-typed on every
+  // invoice, or quietly null - an invoice that never
+  // becomes overdue.
+  const inv = await issueInvoice(draftId);
+  const days = (inv.dueAt - inv.issuedAt) / 86_400_000;
+  expect(Math.round(days)).toBe(30);
+});
+
+it("prefers the engagement's terms over the client's", async () => {
+  await updateEngagement(engagementId, { paymentTermsDays: 14 });
+  const inv = await issueInvoice(otherDraftId);
+  const days = (inv.dueAt - inv.issuedAt) / 86_400_000;
+  expect(Math.round(days)).toBe(14);
+});
+
 it("allocates a number and stamps every covered entry", async () => {
   const inv = await issueInvoice(draftId);
   expect(inv.number).toBe("INV-2026-0001");
@@ -847,8 +885,14 @@ it("exports lines as CSV with amounts in major units", async () => {
 });
 
 it("quotes CSV fields containing commas and quotes", async () => {
+  // RFC 4180: wrap the field, and double each embedded
+  // quote. For `Design, review and "handback"` that is
+  // TWO quotes before handback and three at the end.
+  // Verified against a reference encoder, not eyeballed —
+  // an executor writing code to satisfy a wrong
+  // expectation here produces CSV that breaks on import.
   const csv = await exportInvoiceCsv(invoiceWithAwkwardDescriptions);
-  expect(csv).toContain('"Design, review and """handback"""');
+  expect(csv).toContain('"Design, review and ""handback"""');
 });
 ```
 
