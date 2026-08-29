@@ -1,0 +1,213 @@
+# Project 3 — Invoice Generation, Rendering & Delivery — Design Spec
+
+**Date:** 2026-08-29
+**Program:** `2026-08-29-agency-program.md` — Project 3, **fifth in build order** (0, 1, 2, 12, **3**, …)
+**Status:** Approved design, pending implementation plan
+
+---
+
+## 1. Why
+
+This closes the first slice. After it, a freelancer can go
+**client → proposal → accepted engagement → tracked billable
+time → issued invoice → marked paid** without leaving
+Meridian, and one customer segment is served rather than
+half-served.
+
+## 2. Track and export, not accounting (D2)
+
+In scope: the invoice as a **record of what is owed**, built
+from real time, numbered correctly, rendered, and exported.
+
+Out: tax calculation, payment reconciliation, dunning,
+part-payments, credit notes, multi-currency conversion,
+and a payments ledger. `status` is set by a human, never
+derived from a webhook.
+
+**Meridian is not the system of record for money received.**
+It is the system of record for money *earned*. Saying that
+plainly is what keeps this project finishable.
+
+---
+
+## 3. Where lines come from — and it is not one place
+
+The obvious design bills time. That is correct for **one**
+of the three engagement types, and wrong for the others.
+
+| Engagement type | What the client owes | Line source |
+|---|---|---|
+| `time_and_materials` | hours × rate | **unbilled time entries** |
+| `fixed_fee` | the agreed amount | **a manual line**, drafted from `budget_amount` |
+| `retainer` | the period's fee | **a manual line**, drafted from `budget_amount`, for the period |
+
+Time is still tracked on all three — on fixed fee and
+retainer it drives **margin**, not billing (Project 6). An
+invoice generator that bills hours on a fixed-fee engagement
+would double-charge a client who agreed a price.
+
+So: **the generator proposes lines according to the
+engagement type, and every line is editable before issue.**
+
+---
+
+## 4. The invariant everything rests on
+
+**Generating an invoice stamps `invoice_id` onto every time
+entry it covers, in the same transaction as the lines.**
+
+That single fact is what makes it impossible to bill an hour
+twice. `time_entries.invoice_id` already exists from Project
+2 with no constraint; **this project adds the foreign key**
+to `invoices(id)`.
+
+Everything else in this spec is arrangement. This is the
+part that must not be got wrong.
+
+---
+
+## 5. Numbering (D12)
+
+`{PREFIX}-{YYYY}-{NNNN}`, one sequence per workspace,
+annual reset, gapless within the year, allocated at
+**draft → issued**, never at draft creation.
+
+Implemented as a counter row locked `FOR UPDATE` inside the
+issuing transaction — **not** a Postgres `SEQUENCE`, whose
+`nextval()` is non-transactional and burns a number on
+rollback, producing exactly the gaps the design forbids.
+
+`UNIQUE (workspace_id, number)` is the backstop.
+
+Full mechanics: program §8a. It is settled and must not be
+redesigned here.
+
+## 6. Rounding (D13)
+
+Rounding is applied when a **line** is built: sum the actual
+seconds in the line, then round up to the engagement's
+increment. Default is no rounding.
+
+**Never per entry.** Ten four-minute entries with a
+fifteen-minute increment bill as 45 minutes, not 150.
+
+The line records both `actual_seconds` and `billed_seconds`,
+and where they differ the invoice **states the increment
+applied**. Rounding is never silent.
+
+## 7. States
+
+```
+draft ──issue──> issued ──> paid
+  │                 │
+  └──delete         └──void (keeps its number, forever)
+```
+
+- **`draft`** — no number, fully editable, deletable.
+- **`issued`** — numbered, **immutable**, entries stamped.
+- **`paid`** — a human said so.
+- **`void`** — keeps its number and stays in sequence. This
+  is what makes "gapless" true. Voiding **releases its time
+  entries** (`invoice_id` back to null) so they can be
+  billed correctly on a replacement.
+
+**Corrections are void-and-reissue.** There is no edit path
+on an issued invoice, which is also why credit notes are out
+of scope rather than an arbitrary omission.
+
+## 8. Rendering (D17)
+
+A styled HTML invoice the user prints or saves as PDF from
+the browser. No Puppeteer, no Chromium in the image, no PDF
+library.
+
+The page carries what an invoice is expected to show:
+supplier and client details, invoice number, issue and due
+dates, line descriptions with quantities and amounts,
+totals, currency, and the client's `tax_reference` if set.
+**No tax is calculated** — a reference is printed if it
+exists, and nothing is inferred.
+
+A `@media print` stylesheet, a real `<h1>` hierarchy, and no
+reliance on background colours that print white.
+
+## 9. Delivery (D16)
+
+**Download only. The user sends it.**
+
+No mail provider to provision, no deliverability, bounces or
+spam reputation to own. Freelancers already email clients
+from their own address, and an invoice arriving from a
+stranger's domain is worse than one arriving from theirs.
+
+Export: the rendered page, plus **CSV** of lines for
+Xero / QuickBooks / a spreadsheet.
+
+`sent_at` is set by the human who says they sent it. The
+product must not claim to have sent anything it did not.
+
+---
+
+## 10. Two things this project must repair
+
+1. **`countInvoicesForClient`** (`clients/lib/currency-guard.ts`)
+   returns `0` — a seam Project 1 wrote deliberately so the
+   currency freeze existed and was tested before the table it
+   guards. **Project 3 replaces its body.** Left as-is, the
+   guard is permanently inert and a client's currency can
+   change under issued invoices.
+2. **`time_entries.invoice_id` has no foreign key.** Add it.
+
+Both are recorded in those projects' plans as notes for this
+one. Neither is optional.
+
+## 11. Known gaps at ship
+
+Stated rather than discovered later:
+
+- **Expenses are Project 11**, so an invoice cannot yet
+  carry pass-through costs (stock photography, travel, a
+  subcontractor's bill). For agency work that makes invoices
+  structurally incomplete; for most freelance work it does
+  not. A manual line is the interim answer.
+- **Approval is Project 5**, so this bills time nobody has
+  signed off. Correct for a freelancer billing their own
+  hours, wrong for an agency billing a junior's. Project 5
+  makes approval a per-workspace requirement rather than
+  reordering the program.
+- **Recurring invoices are a human action** (D18). A monthly
+  retainer does not invoice itself; someone presses
+  "generate this period's invoice". There is no job runner,
+  and a missed scheduled run that silently stops billing is
+  worse than a button.
+
+## 12. Done means
+
+1. A T&M engagement's unbilled time becomes a draft invoice,
+   grouped as chosen, rounded per line.
+2. A fixed-fee or retainer engagement drafts the agreed
+   amount instead of hours.
+3. Issuing allocates a gapless number and stamps every
+   covered entry, atomically.
+4. **The same hour cannot appear on two invoices**, proven.
+5. An issued invoice cannot be edited or deleted; voiding
+   keeps the number and releases the time.
+6. The invoice renders and prints legibly, and exports as CSV.
+7. A client's currency cannot change once invoiced — the
+   guard is live, not inert.
+
+## 13. Risks
+
+- **The stamping transaction is the whole product.** If lines
+  are written and entries are not stamped, hours get billed
+  twice; if entries are stamped and lines fail, hours vanish
+  from billing silently. It is one transaction, and the
+  rollback path needs its own test.
+- **Concurrent issuing** is serialised by the counter row
+  lock. Two people issuing at once must produce consecutive
+  numbers, tested against real Postgres — the shared mock
+  discards predicates and cannot observe a lock at all.
+- **Void-then-reissue must not double-bill.** Releasing
+  entries on void is what allows a correct replacement, and
+  it is the easiest place to leave an entry stamped to a
+  dead invoice.
