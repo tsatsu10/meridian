@@ -27,6 +27,7 @@
 - **Accessible by construction (D34).** Every interactive element is reachable and operable by keyboard, has an accessible name, and does not convey state by colour alone. WCAG 2.1 AA.
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`. Web typecheck **must** be `npx tsc -p tsconfig.app.json --noEmit`.
 - **A setting a user is meant to control ships with its control, in the same project.** A migration that adds a column nobody can set is an incomplete task, not a finished one — the column then defaults forever and the feature behind it is unreachable. If this project adds a workspace or client setting, it also adds the screen.
+- **Migration numbers are allocated when the file is created, never in advance.** Name it `<max existing number + 1>_<description>.sql`. The runner (`scripts/apply-manual-migrations.ts`) sorts by **filename** and records applied files by filename, so a number reserved months ahead is a guess about build order that goes stale the moment the order changes — and two plans reserving the same number do not collide loudly, they silently run in *alphabetical* order of their descriptions. Before writing one, `ls apps/api/drizzle/manual/`.
 - **Commit after every task.**
 
 ---
@@ -37,7 +38,7 @@
 
 | File | Responsibility |
 |---|---|
-| `apps/api/drizzle/manual/0018_import_batches.sql` | Batch, and `import_batch_id` on four tables |
+| `apps/api/drizzle/manual/<next>_import_batches.sql` | Batch, and `import_batch_id` on four tables |
 | `apps/api/src/import/lib/parse-csv.ts` | Rows out of bytes |
 | `apps/api/src/import/lib/coerce.ts` | **Dates, durations, money — the ambiguity** |
 | `apps/api/src/import/lib/plan-import.ts` | The dry run |
@@ -56,7 +57,7 @@
 ### Task 1: Batches, and the undo they exist for
 
 **Files:**
-- Create: `apps/api/drizzle/manual/0018_import_batches.sql`
+- Create: `apps/api/drizzle/manual/<next>_import_batches.sql`
 - Modify: `apps/api/src/database/schema.ts`
 - Test: `apps/api/src/database/__tests__/import-batches.integration.test.ts`
 

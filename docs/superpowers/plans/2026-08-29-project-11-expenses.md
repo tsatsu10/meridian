@@ -29,6 +29,7 @@
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`. Web typecheck **must** be `npx tsc -p tsconfig.app.json --noEmit`.
 - **Accessible by construction (D34).** Every interactive element is reachable and operable by keyboard, has an accessible name, and does not convey state by colour alone. WCAG 2.1 AA. We hold the microenterprise exemption to the European Accessibility Act *today* — this is architectural debt, not a legal task, and it is near-free per component and a rewrite in aggregate.
 - **A setting a user is meant to control ships with its control, in the same project.** A migration that adds a column nobody can set is an incomplete task, not a finished one — the column then defaults forever and the feature behind it is unreachable. If this project adds a workspace or client setting, it also adds the screen.
+- **Migration numbers are allocated when the file is created, never in advance.** Name it `<max existing number + 1>_<description>.sql`. The runner (`scripts/apply-manual-migrations.ts`) sorts by **filename** and records applied files by filename, so a number reserved months ahead is a guess about build order that goes stale the moment the order changes — and two plans reserving the same number do not collide loudly, they silently run in *alphabetical* order of their descriptions. Before writing one, `ls apps/api/drizzle/manual/`.
 - **Commit after every task.**
 
 ---
@@ -39,7 +40,7 @@
 
 | File | Responsibility |
 |---|---|
-| `apps/api/drizzle/manual/0015_expenses.sql` | The table, the receipt link |
+| `apps/api/drizzle/manual/<next>_expenses.sql` | The table, the receipt link |
 | `apps/api/src/expenses/index.ts` + `controllers/*` | CRUD |
 | `apps/api/src/expenses/lib/resolve-charge.ts` | Cost + markup → charge |
 
@@ -58,7 +59,7 @@
 ### Task 1: The table
 
 **Files:**
-- Create: `apps/api/drizzle/manual/0015_expenses.sql`
+- Create: `apps/api/drizzle/manual/<next>_expenses.sql`
 - Modify: `apps/api/src/database/schema.ts`
 - Test: `apps/api/src/database/__tests__/expenses-schema.integration.test.ts`
 

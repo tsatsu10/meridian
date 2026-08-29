@@ -26,6 +26,7 @@
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`. Web typecheck **must** be `npx tsc -p tsconfig.app.json --noEmit`.
 - **Accessible by construction (D34).** Every interactive element is reachable and operable by keyboard, has an accessible name, and does not convey state by colour alone. WCAG 2.1 AA. We hold the microenterprise exemption to the European Accessibility Act *today* — this is architectural debt, not a legal task, and it is near-free per component and a rewrite in aggregate.
 - **A setting a user is meant to control ships with its control, in the same project.** A migration that adds a column nobody can set is an incomplete task, not a finished one — the column then defaults forever and the feature behind it is unreachable. If this project adds a workspace or client setting, it also adds the screen.
+- **Migration numbers are allocated when the file is created, never in advance.** Name it `<max existing number + 1>_<description>.sql`. The runner (`scripts/apply-manual-migrations.ts`) sorts by **filename** and records applied files by filename, so a number reserved months ahead is a guess about build order that goes stale the moment the order changes — and two plans reserving the same number do not collide loudly, they silently run in *alphabetical* order of their descriptions. Before writing one, `ls apps/api/drizzle/manual/`.
 - **Commit after every task.**
 
 ---
@@ -104,7 +105,7 @@ Migrate them **one per commit**, each with its existing tests still green. A sur
 ## Task 2: Field definitions and typed values
 
 **Files:**
-- Create: `apps/api/drizzle/manual/0013_custom_fields.sql`, `apps/api/src/custom-fields/*`
+- Create: `apps/api/drizzle/manual/<next>_custom_fields.sql`, `apps/api/src/custom-fields/*`
 - Test: `apps/api/src/custom-fields/__tests__/custom-fields.integration.test.ts`
 
 **Interfaces:**
@@ -332,7 +333,7 @@ it("ignores a custom field belonging to another workspace", async () => { /* 400
 ## Task 4: Saved views
 
 **Files:**
-- Create: `apps/api/drizzle/manual/0014_saved_views.sql`, `apps/api/src/saved-views/*`
+- Create: `apps/api/drizzle/manual/<next>_saved_views.sql`, `apps/api/src/saved-views/*`
 - Test: `apps/api/src/saved-views/__tests__/saved-views.integration.test.ts`
 
 - [ ] **Step 1: Write the failing test**

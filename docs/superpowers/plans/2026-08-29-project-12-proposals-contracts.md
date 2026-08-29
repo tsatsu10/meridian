@@ -28,6 +28,7 @@
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`. Web typecheck **must** be `npx tsc -p tsconfig.app.json --noEmit`.
 - **Accessible by construction (D34).** Every interactive element is reachable and operable by keyboard, has an accessible name, and does not convey state by colour alone. WCAG 2.1 AA. We hold the microenterprise exemption to the European Accessibility Act *today* — this is architectural debt, not a legal task, and it is near-free per component and a rewrite in aggregate.
 - **A setting a user is meant to control ships with its control, in the same project.** A migration that adds a column nobody can set is an incomplete task, not a finished one — the column then defaults forever and the feature behind it is unreachable. If this project adds a workspace or client setting, it also adds the screen.
+- **Migration numbers are allocated when the file is created, never in advance.** Name it `<max existing number + 1>_<description>.sql`. The runner (`scripts/apply-manual-migrations.ts`) sorts by **filename** and records applied files by filename, so a number reserved months ahead is a guess about build order that goes stale the moment the order changes — and two plans reserving the same number do not collide loudly, they silently run in *alphabetical* order of their descriptions. Before writing one, `ls apps/api/drizzle/manual/`.
 - **Commit after every task.**
 
 ---
@@ -38,7 +39,7 @@
 
 | File | Responsibility |
 |---|---|
-| `apps/api/drizzle/manual/0006_proposals.sql` | Four tables |
+| `apps/api/drizzle/manual/<next>_proposals.sql` | Four tables |
 | `apps/api/src/proposals/index.ts` | Authenticated routes |
 | `apps/api/src/proposals/public.ts` | The unauthenticated token routes |
 | `apps/api/src/proposals/controllers/{create,list,get,update,send,withdraw}-proposal.ts` | Authoring |
@@ -66,7 +67,7 @@
 ### Task 1: The four tables
 
 **Files:**
-- Create: `apps/api/drizzle/manual/0006_proposals.sql`
+- Create: `apps/api/drizzle/manual/<next>_proposals.sql`
 - Modify: `apps/api/src/database/schema.ts`
 - Test: `apps/api/src/database/__tests__/proposals-schema.integration.test.ts`
 
