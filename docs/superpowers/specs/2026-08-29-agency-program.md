@@ -136,10 +136,10 @@ Eleven projects. Each produces working, shippable software.
 
 | # | Project | Delivers | Serves |
 |---|---|---|---|
-| 0 | Honesty pass | Nothing false on screen | both |
+| 0 | Honesty pass **+ live-feature inventory** | Nothing false on screen; a decision on every live feature | both |
 | 1 | Clients & engagements | The commercial anchor | both |
 | 2 | Billable time & rates | Work → money | both |
-| 3 | Invoice generation & export | **Freelancer product complete** | both |
+| 3 | Invoice generation, **rendering and delivery** | **Freelancer product complete** | both |
 | 4 | The real task page | Comments, files, activity | both |
 | 5 | Timesheets & approval | Trustworthy hours at scale | agency |
 | 6 | Budgets & profitability | Margin, WIP, burn | agency |
@@ -271,6 +271,10 @@ see unbilled value by client, engagement and person.
   whole feature rests on.
 - Output: PDF and CSV. Export to Xero / QuickBooks / Stripe.
 
+**Rendering and delivery are in scope** — an invoice nobody can
+send does not finish the slice. See the gap review (§8c) for the
+state of the PDF and email dependencies.
+
 **Deliberately absent:** tax calculation, payment reconciliation,
 dunning, part-payments, credit notes, multi-currency conversion. `status`
 is set by a human, not derived from a payment webhook.
@@ -326,6 +330,7 @@ with four amendments from the dead-surface inventory:
 | D12 | **Invoice numbers: per workspace, annual reset, gapless, allocated at issue** | Cannot be changed once invoices exist; see §8a |
 | D13 | **Rounding applied per invoice line, ceiling, default none; actual never destroyed** | Per-entry ceiling inflates a fragmented day 3.75×; actual hours are needed for utilisation and for answering a client; see §8b |
 | D14 | **`duration` → `duration_seconds`; money in integer minor units** | A timer yields seconds, and an undocumented unit beside a neighbour marked `// in days` is a 60× error waiting to happen |
+| D15 | **Workspace isolation via a scoped-query helper + conformance test** | Per-route discipline has failed four times here; a test that enumerates routes converts it into a red suite (§8c) |
 
 ## 8. Open questions
 
@@ -338,6 +343,14 @@ program-level forks:
   That is correct for a freelancer billing their own hours and wrong for
   an agency billing a junior's. Proposal: approval becomes a per-workspace
   requirement in Project 5 rather than changing Project 3.
+- **Retainer period rolling.** Materialise each period as a row
+  (needs a scheduler the program does not have), or derive the
+  current period on read from `starts_on` + `period` (no job at
+  all, but rollover must then be computed rather than stored)?
+- **Timezone authority.** Whose March is a retainer's March, and
+  what day is an entry logged at 00:30 UTC on? Only
+  `user_availability` carries a timezone today; nothing in the
+  billing path does. Cheap now, a data migration later.
 - **The 2,219 seeded time entries.** Purge them when time tracking becomes
   real, or keep them as demo data? They will otherwise appear as unbilled
   billable value the moment Project 2 lands, which is exactly the kind of
@@ -516,6 +529,86 @@ detail can always show actual against billed.
 - An engagement whose increment changes after invoicing does not alter
   already-issued lines.
 - Utilisation reporting uses actual, never billed.
+
+
+---
+
+## 8c. Gap review (2026-08-29)
+
+A deliberate pass over what the program did **not** cover. Five
+items were genuine holes; four are recorded as deferred; two
+became decisions.
+
+### Folded into existing projects
+
+1. **Invoice delivery — into Project 3.** The project said "PDF
+   and CSV, export to Xero" and never said how the client
+   *receives* it. There is **no PDF library installed** —
+   `puppeteer` appears in the esbuild externals but not in
+   `dependencies` — and email is present (`nodemailer`,
+   `@sendgrid/mail`) but **disabled at startup** for want of an
+   API key. Generating an invoice nobody can send does not
+   finish the first slice, so Project 3 becomes *generate,
+   render, deliver*.
+
+2. **Retainer period rolling — into Project 2/3.** A monthly
+   retainer implies something closes March, applies the rollover
+   policy, and opens April. The program has **no job runner
+   anywhere in it**. See D15.
+
+3. **Live-feature inventory — into Project 0.**
+   `DEAD_SURFACE_INVENTORY.md` covers dead surface only. Nothing
+   has decided about **departments, teams, milestones, calendar,
+   favorites, project templates, dashboards, analytics** —
+   features that work but may have no place in an agency
+   product. This is the same problem in a new form: not
+   fabricated, just possibly not this product. Project 0
+   produces the equivalent inventory with a keep / rework / cut
+   decision per feature, and it is the largest unknown in the
+   program until it exists.
+
+### Deferred, explicitly
+
+4. **Proposals and quotes.** Agencies quote before they win.
+   `draft` status is adjacent but there is no quote → engagement
+   conversion and no win/loss. Post-launch.
+5. **Import from Harvest / Toggl / Asana.** The single biggest
+   adoption blocker. Post-launch, but it should not surprise
+   anyone later.
+6. **Backups.** The moment invoices exist this is a system of
+   record. Operational, not a project, but unowned today.
+7. **Financial audit trail.** `audit_log` already exists with
+   2,299 rows and a working route. Rate changes, invoice voids
+   and currency changes are exactly the events one must later
+   explain to a client or an accountant — Project 6 should write
+   to it rather than a new table.
+
+### Became a decision
+
+**D15 — workspace isolation gets a systemic guard.** Every
+scoping in this codebase is per-route discipline, and that
+discipline has failed four times already: the session IDOR,
+the RBAC cross-tenant takeover, the user-preferences IDOR,
+and the active-sessions leak. The program adds clients,
+engagements, rates and invoices — the rows where a leak is
+most expensive — to that same pattern.
+
+Full row-level security is a large lift and fights Drizzle.
+The proportionate answer is a **scoped-query helper plus a
+conformance test**: every route touching a workspace-scoped
+table resolves its scope through one function, and a test
+enumerates the route table and fails on any handler that
+reads such a table without it. That converts "remember to
+scope it" into "the suite goes red", which is the only form
+of discipline this codebase has retained.
+
+Lands in Project 1, since it is the first project adding
+workspace-scoped tables after the rule is written.
+
+### Still open
+
+Retainer period rolling (§8, below) — it depends on
+whether periods are materialised or derived.
 
 
 ## 9. How the rest of this gets written
