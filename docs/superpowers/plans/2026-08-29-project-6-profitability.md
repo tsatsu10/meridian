@@ -97,6 +97,21 @@ it("does not round at all", () => {
   // exceed 100% for free.
   expect(billableValue([entry(240), entry(240)]).seconds).toBe(480);
 });
+
+it("counts billable time whatever its approval state", () => {
+  // Deliberate, and it needs saying because Project 5
+  // makes unapproved time UNBILLABLE while leaving it
+  // billABLE. Both are right: the work was billable,
+  // and it has not been realized. A workspace with a
+  // large unapproved backlog therefore reads a
+  // genuinely depressed realization, which is the
+  // truth rather than an artefact.
+  const v = billableValue([
+    entry(3600, { billRate: 10000, approvalState: "open" }),
+    entry(3600, { billRate: 10000, approvalState: "approved" }),
+  ]);
+  expect(v.amount).toBe(20000);
+});
 ```
 
 - [ ] **Step 2–4: Run, implement, commit**

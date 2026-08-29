@@ -234,7 +234,6 @@ it("guards every write path", async () => {
   const approved = await createApprovedEntry();
 
   await expect(updateTimeEntry(approved.id, { description: "x" })).rejects.toThrow();
-  await expect(deleteTimeEntry(approved.id)).rejects.toThrow();
   await expect(setBillable(approved.id, false)).rejects.toThrow();
   await expect(stopTimer({ userId, entryId: approved.id })).rejects.toThrow();
 });
@@ -245,10 +244,14 @@ it("guards every write path", async () => {
 - [ ] **Step 3: Implement, then find every caller**
 
 ```bash
-cd apps/api && grep -rnoE '\.(update|delete)\(\s*timeEntryTable' src --include=*.ts | grep -v test
+cd apps/api && grep -rlE '\.(update|delete|insert)\(\s*timeEntr' src --include=*.ts | grep -v test
 ```
 
-**Read every hit.** Each is a write path and each needs `assertEditable` first. A hit that does not get one is a hole, and the fourth test above is the guard — extend it as paths are found rather than trusting the grep.
+**Read every hit.** Each is a write path and each needs `assertEditable` first. A hit that does not get one is a hole, and the third test above is the guard — extend it as paths are found rather than trusting the grep.
+
+> **Expect the list to be short and to have grown.** Before Project 2 there were four hits and two were seeds, leaving `create-time-entry.ts` and `update-time-entry.ts`. Project 2 adds `start-timer`, `stop-timer` and `log-time`.
+>
+> **There is no delete path at all** — `time-entry/controllers/` has no `delete-time-entry.ts`, and neither Project 2 nor this plan creates one. So do not write a test asserting a delete is refused; there is nothing to refuse. If a delete controller is ever added, **adding `assertEditable` to it is part of adding it**, and this test grows a case then.
 
 - [ ] **Step 4: Commit**
 

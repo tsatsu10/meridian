@@ -210,6 +210,15 @@ CREATE TABLE IF NOT EXISTS invoice_lines (
   amount        integer NOT NULL,   -- minor units
   -- hour | fixed
   unit          text NOT NULL DEFAULT 'hour',
+
+  -- EN 16931 needs a VAT category (BT-151) and rate per
+  -- line. Stored and printed, NEVER calculated - D2 holds,
+  -- and a tax engine is not in this product. Capturing the
+  -- field now is a column; adding it after a year of
+  -- invoices is a migration plus re-issues.
+  vat_category  text,
+  vat_rate      integer,          -- basis points, e.g. 2000 = 20%
+
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
@@ -232,6 +241,21 @@ CREATE TABLE IF NOT EXISTS invoice_sequences (
   padding      integer NOT NULL DEFAULT 4,
   PRIMARY KEY (workspace_id, year)
 );
+
+-- Seller identity. EN 16931 requires it and nothing in
+-- Meridian holds it: workspaces have a name, a slug, a
+-- logo and a timezone. Not calculated, not validated -
+-- captured, so a structured export later reads rows that
+-- exist rather than asking users to re-enter last year.
+ALTER TABLE workspaces
+  ADD COLUMN IF NOT EXISTS legal_name    text,
+  ADD COLUMN IF NOT EXISTS billing_address text,
+  ADD COLUMN IF NOT EXISTS tax_reference  text;
+
+-- Buyer country code (EN 16931 BT-55) is mandatory and is
+-- not recoverable from a free-text address.
+ALTER TABLE clients
+  ADD COLUMN IF NOT EXISTS country_code text;
 
 -- Payment terms. Project 1 modelled clients without them,
 -- so due_at had nothing to compute from and would have

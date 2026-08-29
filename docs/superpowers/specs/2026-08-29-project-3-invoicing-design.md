@@ -174,6 +174,64 @@ hold two engagements on different terms.
 Both are recorded in those projects' plans as notes for this
 one. Neither is optional.
 
+## 11a. E-invoicing — a constraint found late, and it binds
+
+**A PDF is not a legal invoice for domestic B2B in a
+growing part of Europe, and the mandates are live
+now.** Belgium required structured e-invoicing for
+domestic B2B from 1 January 2026; Germany's regime
+lands through 2026; France requires all businesses to
+*receive* from September 2026. The rules explicitly
+cover **freelancers and sole traders**, not only
+large companies — which is this product's audience.
+
+The format is structured data, not a document:
+**EN 16931**, exchanged over a network such as
+**Peppol**. Its core model defines 176 business
+terms, and among the mandatory ones are seller
+identity and VAT registration, buyer name (BT-44) and
+country code (BT-55), a VAT category per line
+(BT-151), and a VAT breakdown (BG-23).
+
+**Meridian captures almost none of it.**
+
+| EN 16931 needs | Meridian has |
+|---|---|
+| Seller legal name, address, VAT ID | **Nothing.** `workspaces` has name, slug, logo, timezone |
+| Buyer name | `clients.name` ✅ |
+| Buyer country code | Only `billing_address`, free text |
+| Payment terms | ✅ (added by this project) |
+| VAT category per line, VAT breakdown | **Nothing** — D2 calculates no tax |
+
+### What this does and does not change
+
+**It does not change D16 or D17.** Download-only PDF
+remains right for this release, and building a Peppol
+access point is a product in itself.
+
+**It changes what the product may claim.** For EU
+domestic B2B in a mandated country, Meridian's
+invoice is a *record*, and the compliant issuance
+happens in the user's accounting system. That must be
+said plainly rather than discovered by a user in
+January.
+
+**And it changes the schema, cheaply, now.**
+Capturing the *fields* costs a few columns today and
+a data migration plus re-issued invoices later:
+
+- **Seller identity on the workspace** — legal name,
+  address, VAT/tax ID.
+- **Buyer country code on the client**, separate from
+  the free-text address.
+- **A VAT category and rate per line**, defaulting to
+  the workspace's, stored and printed but **not
+  calculated** — D2 holds.
+
+Structured export (EN 16931 XML) is then a later
+project reading rows that already exist, rather than
+a migration asking users to re-enter last year.
+
 ## 12. Known gaps at ship
 
 Stated rather than discovered later:
