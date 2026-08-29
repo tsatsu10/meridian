@@ -56,7 +56,7 @@ hand, and formats that differ per tool.
 So the work is not parsing. **The work is mapping,
 validating, and explaining.**
 
-## 4. The three rules that make it usable
+## 4. The four rules that make it usable
 
 **1. Map, don't demand.** The user points our fields
 at their columns. We never require a specific header
@@ -71,6 +71,29 @@ row by row. **Nobody commits 2,000 rows blind.**
 id on every created row, and one action that undoes
 it. An import that turns out wrong at row 1,700 must
 not leave someone hand-deleting.
+
+**4. Imported rows emit no events.** Project 18 turns
+domain facts into in-app notifications, emails and
+outbound webhooks. An import writes **thousands of
+historical rows in one action**, so without this rule a
+first import sends every webhook subscriber a few
+thousand deliveries and emails a digest the size of a
+novel.
+
+The import writes rows; **it does not replay history.**
+Suppression is explicit and per batch, not a
+side-effect of some flag — and the one thing that *is*
+announced is the import itself: "1,842 time entries
+imported", once.
+
+**Only §2's scope keeps this simple.** Invoices are
+deliberately not imported, so no imported row can
+become overdue. **If invoice import is ever added, that
+changes**: `invoice.overdue` is materialised on read
+(D40), so an imported invoice would be swept the first
+time anyone opened the list, and suppressing events at
+write time would not save it. Whoever widens §2 owns
+excluding imported invoices from that sweep.
 
 ## 5. What will actually go wrong
 
@@ -129,6 +152,9 @@ be there.
 5. Re-running the same file changes nothing.
 6. No date, duration, rate or currency is ever
    guessed silently.
+7. An import emits no per-row events — no
+   notifications, no emails, no webhook deliveries —
+   and announces itself once.
 
 ## 8. Risks
 

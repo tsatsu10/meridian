@@ -186,6 +186,15 @@ than discovering it as scope.
 **Native** — Projects 5, 6 and 9 ship after this one
 and emit from the start. Their specs say so.
 
+**Bulk writes emit nothing.** Project 15 imports
+thousands of historical rows in one action, and
+replaying them would hand every webhook subscriber a
+few thousand deliveries. Suppression is per batch and
+explicit — Project 15 §4 rule 4 states it from its
+side, and it is a property of *this* stream, so any
+future bulk path inherits the same rule rather than
+rediscovering it.
+
 **And one event belongs to nobody yet:**
 `engagement.ending` watches `ends_on` (D37). No project
 in the program currently owns that watch — Project 1
@@ -210,6 +219,37 @@ nothing and is never wrong.
 **Email is opt-in per event type, per person**, with an
 immediate-or-daily-digest choice. The digest generator
 already exists; whether it is adopted is §4's question.
+
+### A daily digest needs a timer, and §2 just called timers untrustworthy
+
+That is a contradiction inside this spec, and left
+unstated it is the exact failure §12 warns about — the
+next reader finds "no scheduler worth trusting" beside
+"daily digest" and reverses the wrong half.
+
+**The resolution is a trust gradient, not a retreat.**
+D18's argument was never that schedulers are unusable;
+it was that **a missed run must never silently stop
+billing.** A missed digest is a late digest. Nobody is
+owed money differently because of it.
+
+So, stated once and quotably:
+
+- **Cron may carry conveniences.** The daily digest is
+  one. If it misses a day, the next one covers the
+  window, and §9's honesty rule makes the window
+  visible.
+- **Nothing money-correct may depend on it.** Invoice
+  generation, period boundaries, rollover, recurrence
+  and `invoice.overdue` are all derived or materialised
+  on read, and stay that way even after a trustworthy
+  scheduler exists.
+- **Immediate email is not scheduled.** It is sent on
+  the event, in the request path that produced it.
+
+The test for any future feature: *if this never ran,
+would someone be owed money they do not get, or believe
+something false?* If yes, it does not go on the timer.
 
 **Email must actually send.** A configured SMTP path,
 or the feature is not built. Shipping a second
@@ -303,8 +343,18 @@ to a list containing it.
 
 **Preferences are per event type, and the default is
 conservative.** A product that emails everything on
-signup is uninstalled by the second day. Money events
-default on; everything else defaults off.
+signup is uninstalled by the second day. **Money events
+and blocked decisions default on; everything else
+defaults off.**
+
+The second half of that rule is load-bearing and was
+missing from an earlier draft. A submitted timesheet
+carries no money, but **nothing proceeds until someone
+acts on it** — Project 5 §7b depends on this wording,
+and under "money only" its events would have defaulted
+silently off, which is the hole that project exists to
+close. The same applies to a requested approval.
+"Waiting on a person" is the test, not "has an amount".
 
 **Marking read is not the only exit.** An overdue
 invoice stays surfaced until it is paid or written off,

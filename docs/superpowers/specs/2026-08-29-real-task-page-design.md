@@ -244,7 +244,8 @@ event:
   like everything else.
 - **Email: off by default**, opt-in per person, and **digest-only when
   on** — never immediate. Project 18's rule is that money events
-  default on and everything else defaults off; this is everything else.
+  and blocked decisions default on, and everything else defaults off. A
+  mention is neither: nothing waits on it, so this is everything else.
 - **Webhook: never.** Task chatter is not an integration event, and
   emitting it would make every Zapier subscriber's inbox the thing
   Project 18 §9 exists to prevent.
