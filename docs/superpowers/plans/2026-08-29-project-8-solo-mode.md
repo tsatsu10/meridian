@@ -1,0 +1,305 @@
+# Solo Mode Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Let a freelancer sign up and reach a client without meeting a single concept that exists to coordinate people they do not have — without forking the schema, the queries, or the permission model.
+
+**Architecture:** One column, `workspaces.mode` (`solo` | `team`), and one resolver that decides what a surface shows. Nothing underneath changes: same tables, same permission checks, same answers from the API. Solo is a team workspace with one member and a quieter interface, and inviting a second person flips it with no migration.
+
+**Tech Stack:** Hono + Drizzle + PostgreSQL (API), React + TanStack Router/Query (web), Vitest both sides.
+
+**Spec:** `docs/superpowers/specs/2026-08-29-project-8-solo-mode-design.md`
+**Program:** `docs/superpowers/specs/2026-08-29-agency-program.md`
+
+---
+
+## Global Constraints
+
+- **Depends on Projects 0 and 1.** The nav permission resolver (P0 T4), the five-role set (P0 T5), `clients` (P1).
+- **Solo mode hides screens. It never skips a check.** A solo workspace's API must answer exactly as a team's would — asserted by test, not by intent.
+- **Nothing is migrated on the flip.** If a transition needs to move data, the design is wrong: something was missing rather than hidden.
+- **No conditional schema.** No solo-only tables, no columns that mean different things by mode, no second query path.
+- **One resolver for visibility.** A surface can already be hidden by permission (P0) and by external role (P4). Mode is the third reason, and three independent hiding rules in three places is how a feature becomes unreachable for a user nobody can explain.
+- **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`. Web typecheck **must** be `npx tsc -p tsconfig.app.json --noEmit`.
+- **Schema changes: explicit idempotent DDL**, applied with `npm run db:migrate:manual`. Not `db:push`.
+- **Commit after every task.**
+
+---
+
+## File Structure
+
+**Created**
+
+| File | Responsibility |
+|---|---|
+| `apps/api/drizzle/manual/0011_workspace_mode.sql` | The column |
+| `apps/api/src/workspace/controllers/bootstrap-workspace.ts` | Signup creates one |
+| `apps/web/src/lib/surface-visibility.ts` | **The one resolver** |
+| `apps/web/src/routes/dashboard/welcome.tsx` | First screen after signup |
+
+**Modified**
+
+| File | Change |
+|---|---|
+| `apps/api/src/user/controllers/sign-up.ts` | Create the workspace |
+| `apps/api/src/workspace-invites/*` | Flip to `team` on accept |
+| `apps/web/src/components/navigation/unified-navigation-config.tsx` | Consult the resolver |
+
+---
+
+### Task 1: The column, and signup that produces a usable workspace
+
+**Files:**
+- Create: `apps/api/drizzle/manual/0011_workspace_mode.sql`, `apps/api/src/workspace/controllers/bootstrap-workspace.ts`
+- Modify: `apps/api/src/user/controllers/sign-up.ts`, `apps/api/src/database/schema.ts`
+- Test: `apps/api/src/user/__tests__/signup-bootstrap.integration.test.ts`
+
+**Interfaces:**
+- Produces: `workspaces.mode` (`'solo' | 'team'`, default `'solo'`); `bootstrapWorkspace(tx, { userId, name }): Promise<Workspace>`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("gives a new user a usable workspace", async () => {
+  // Verified before writing this plan: sign-up creates
+  // no workspace today, so a person lands with nothing
+  // and must find "create workspace" themselves.
+  const user = await signUp({ email: "solo@example.com", name: "Ama", password: "x" });
+  const workspaces = await workspacesFor(user.id);
+  expect(workspaces).toHaveLength(1);
+  expect(workspaces[0].mode).toBe("solo");
+});
+
+it("makes them workspace-manager without saying so", async () => {
+  // Correct, and meaningless to someone who is the
+  // only person in it.
+  const user = await signUp({ email: "solo2@example.com", name: "Ama", password: "x" });
+  const role = await roleFor(user.id, (await workspacesFor(user.id))[0].id);
+  expect(role).toBe("workspace-manager");
+});
+
+it("creates the workspace in the same transaction as the user", async () => {
+  // A user with no workspace is the state this task
+  // exists to remove. It must not be reachable by a
+  // partial failure.
+  vi.spyOn(workspaceRepo, "create").mockRejectedValueOnce(new Error("boom"));
+  await expect(signUp({ email: "solo3@example.com", name: "Ama", password: "x" })).rejects.toThrow();
+
+  const users = await db.select().from(userTable).where(eq(userTable.email, "solo3@example.com"));
+  expect(users).toHaveLength(0);
+});
+
+it("defaults an invited user's workspace to team", async () => {
+  // Someone accepting an invitation is by definition
+  // not alone.
+  const ws = await acceptInvite({ inviteId, userId: newUserId });
+  expect(ws.mode).toBe("team");
+});
+```
+
+- [ ] **Step 2: Run and confirm failure (not skipped)**
+
+- [ ] **Step 3: Write the DDL and the controller**
+
+```sql
+-- 0011_workspace_mode.sql
+--
+-- solo | team. A presentation and defaulting decision,
+-- nothing more: a solo workspace is a team workspace
+-- with one member and a quieter interface. No query,
+-- no permission check and no table behaves differently.
+--
+-- Defaults to solo because a workspace created at
+-- signup has exactly one person in it. Invitation
+-- acceptance flips it.
+ALTER TABLE workspaces
+  ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'solo';
+```
+
+- [ ] **Step 4: Run, typecheck, commit**
+
+```bash
+git commit -m "feat(api): create a workspace at signup, in solo mode
+
+sign-up created no workspace, so a new user landed
+with nothing and had to find 'create workspace'
+themselves - a concept they did not ask for standing
+between them and a client.
+
+Same transaction as the user: a user with no
+workspace is the state this removes, and it must not
+be reachable by a partial failure."
+```
+
+---
+
+### Task 2: The visibility resolver
+
+A surface can be hidden by permission (Project 0), by external role (Project 4), and now by mode. **Three independent rules in three places is how a feature becomes unreachable for a user nobody can explain.** One resolver, consulted by everything.
+
+**Files:**
+- Create: `apps/web/src/lib/surface-visibility.ts`
+- Modify: `apps/web/src/components/navigation/unified-navigation-config.tsx`
+- Test: `apps/web/src/lib/__tests__/surface-visibility.test.ts`
+
+**Interfaces:**
+- Produces: `isSurfaceVisible(surface, { permissions, role, mode }): { visible: boolean; reason?: "permission" | "external" | "solo" }`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("hides a team surface in solo mode", () => {
+  const r = isSurfaceVisible("team-management", { permissions: all, role: "workspace-manager", mode: "solo" });
+  expect(r.visible).toBe(false);
+  expect(r.reason).toBe("solo");
+});
+
+it("shows the same surface in team mode", () => {
+  const r = isSurfaceVisible("team-management", { permissions: all, role: "workspace-manager", mode: "team" });
+  expect(r.visible).toBe(true);
+});
+
+it("still hides on permission even in team mode", () => {
+  const r = isSurfaceVisible("team-management", { permissions: [], role: "member", mode: "team" });
+  expect(r.visible).toBe(false);
+  expect(r.reason).toBe("permission");
+});
+
+it("reports permission before mode when both apply", () => {
+  // The reason is shown to a user and logged when
+  // someone asks why a screen is missing. The stronger
+  // reason is the true one.
+  const r = isSurfaceVisible("team-management", { permissions: [], role: "member", mode: "solo" });
+  expect(r.reason).toBe("permission");
+});
+
+it("hides everything internal from an external role, in either mode", () => {
+  for (const mode of ["solo", "team"] as const) {
+    expect(isSurfaceVisible("security", { permissions: all, role: "client", mode }).visible).toBe(false);
+  }
+});
+
+it("never hides client, project or invoice surfaces in solo mode", () => {
+  // Solo hides coordination, not the product.
+  for (const s of ["clients", "projects", "invoices", "time", "proposals"]) {
+    expect(isSurfaceVisible(s, { permissions: all, role: "workspace-manager", mode: "solo" }).visible).toBe(true);
+  }
+});
+```
+
+- [ ] **Step 2–4: Run, implement, commit**
+
+---
+
+### Task 3: Solo hides nothing the API enforces
+
+The test that keeps this project honest.
+
+**Files:**
+- Test: `apps/api/src/workspace/__tests__/solo-parity.integration.test.ts`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("answers identically in solo and team mode", async () => {
+  // Solo mode hides screens. It does not skip a check.
+  // If this ever fails, the mode has become a
+  // permission model, which is exactly what this
+  // project exists not to build.
+  const paths = [
+    "/api/clients",
+    "/api/projects",
+    `/api/engagements`,
+    "/api/invoices",
+    "/api/time-entry/unbilled",
+    "/api/rbac/permissions",
+  ];
+
+  for (const path of paths) {
+    const solo = await app.request(path, {}, soloManagerSession);
+    const team = await app.request(path, {}, teamManagerSession);
+    expect(solo.status).toBe(team.status);
+  }
+});
+
+it("refuses a member the same things in solo mode", async () => {
+  const res = await app.request("/api/clients", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: soloWorkspaceId, name: "X", currency: "GBP" }),
+  }, soloMemberSession);
+  expect(res.status).toBe(403);
+});
+```
+
+- [ ] **Step 2–4: Run, implement, commit**
+
+---
+
+### Task 4: The first screen, and the flip
+
+**Files:**
+- Create: `apps/web/src/routes/dashboard/welcome.tsx`
+- Modify: `apps/api/src/workspace-invites/*` (flip on accept)
+- Test: `apps/web/src/routes/dashboard/__tests__/welcome.test.tsx`, `apps/api/src/workspace-invites/__tests__/flip-to-team.integration.test.ts`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("asks for a client, not a workspace", () => {
+  render(<Welcome />, { wrapper: withWorkspace({ mode: "solo" }) });
+  expect(screen.getByText(/add your first client/i)).toBeInTheDocument();
+  expect(screen.queryByText(/workspace/i)).not.toBeInTheDocument();
+  expect(screen.queryByText(/invite/i)).not.toBeInTheDocument();
+});
+
+it("offers no workspace switcher in solo mode", () => { /* there is one */ });
+
+it("flips to team when an invitation is accepted", async () => {
+  // Accepting one means there is now somebody to
+  // coordinate. Nothing is migrated: nothing was
+  // missing, only hidden.
+  expect((await getWorkspace(id)).mode).toBe("solo");
+  await acceptInvite({ inviteId, userId: secondUserId });
+  expect((await getWorkspace(id)).mode).toBe("team");
+});
+
+it("brings the team surfaces back with no data change", async () => {
+  const before = await snapshotWorkspaceRows(id);
+  await acceptInvite({ inviteId, userId: secondUserId });
+  expect(await snapshotWorkspaceRows(id)).toEqual(before);
+});
+```
+
+- [ ] **Step 2–4: Run, implement, commit**
+
+---
+
+### Task 5: Verify end to end
+
+- [ ] **Step 1: Run both suites**
+
+```bash
+cd apps/api && npm run test:run && npm run typecheck
+cd ../web && npm run test:run && npx tsc -p tsconfig.app.json --noEmit && npm run lint
+```
+
+- [ ] **Step 2: Exercise it in the running app**
+
+1. Sign up fresh. **You land somewhere usable, and the first thing asked for is a client.**
+2. No workspace switcher, no team, no roles, no invitations anywhere.
+3. Create a client, a project, log time, issue an invoice — the whole first slice, without meeting a concept about people.
+4. Invite someone. **Team surfaces appear.** Nothing you made has changed.
+5. As a member in that workspace, try to create a client — still 403.
+
+- [ ] **Step 3: Commit**
+
+---
+
+## Definition of done
+
+1. Signup produces a usable workspace in one transaction; a user with no workspace is unreachable.
+2. The first screen is about a client.
+3. Coordination surfaces are absent in solo mode, and present in team mode, decided by **one** resolver.
+4. Accepting an invitation flips the mode and migrates nothing.
+5. **The API answers identically in both modes**, asserted by test.

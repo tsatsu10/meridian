@@ -1,0 +1,133 @@
+# Project 8 — Solo Mode — Design Spec
+
+**Date:** 2026-08-29
+**Program:** `2026-08-29-agency-program.md` — Project 8
+**Status:** Approved design, pending implementation plan
+
+---
+
+## 1. Why
+
+The freelancer is half this product's market, and
+Projects 1–3 and 12 already serve their whole
+workflow. **What stops them is the front door.**
+
+A person signs up alone to invoice a client, and
+meets workspaces, role assignment, team management,
+member invitations and a permission matrix — every
+one of which exists to coordinate people they do
+not have.
+
+**A subset is not a product.** Same tables, same
+code, different front door.
+
+## 2. What actually happens today
+
+Verified: **`sign-up` creates no workspace.** A new
+user lands with nothing and must find "create
+workspace" themselves — and creating one
+self-assigns them `workspace-manager`, a role whose
+name means nothing to someone who is the only
+person in it.
+
+So the first minute of the product is a concept
+they did not ask for, standing between them and a
+client.
+
+## 3. Solo mode is a shape, not a plan
+
+**`workspaces.mode`: `solo` | `team`, defaulting to
+`solo` for a workspace created at signup.**
+
+It is a presentation and defaulting decision.
+**Nothing underneath changes**: the workspace
+exists, the role exists, the permission checks run
+exactly as they do in team mode. A solo workspace
+is a team workspace with one member and a quieter
+interface.
+
+That constraint is what stops this project
+becoming a second product to maintain. Anything
+that would require a *different* query, a
+*different* permission answer, or a *different*
+table is out of scope by construction.
+
+## 4. What signup does instead
+
+Sign up → **a workspace exists, named for them,
+and they are in it** → the first screen asks for a
+client, not a concept.
+
+No workspace picker, no "invite your team", no
+role selection. `workspace-manager` is assigned
+silently, because it is correct and because
+saying it would mean explaining it.
+
+## 5. What solo mode hides
+
+| Hidden | Why |
+|---|---|
+| Workspace switcher | There is one |
+| Team management, members, invitations | There is nobody to manage |
+| Role assignment and the RBAC screens | One person, one role, and it is the top one |
+| Timesheet approval (Project 5) | Already off by default; nobody approves their own time |
+| Capacity and utilisation (Project 7) | A person knows whether they are busy |
+| Cost rates and margin (Project 6) | Your own cost rate is your salary |
+
+**Hidden, not deleted.** Every one returns the
+moment the workspace becomes a team, and nothing
+is migrated when it does.
+
+## 6. Becoming a team
+
+**Inviting a second person flips the workspace to
+`team`.** That is the whole transition: the invite
+already exists (`accept-invitation` and the
+workspace-invites module are built), and accepting
+one means there is now somebody to coordinate.
+
+The flip is one-way and needs no data change,
+because nothing was ever missing — only hidden.
+
+## 7. Where this must not go
+
+**Not a separate pricing tier's feature set.**
+Project 13 decides what a plan includes; this
+decides what a lone user is shown. A solo user on
+a paid plan who wants capacity reporting should be
+able to turn team mode on and get it.
+
+**Not a stripped schema.** No "solo tables", no
+conditional columns, no second query path.
+
+**Not permission bypass.** Solo mode hides screens.
+It does not skip a check, and a solo workspace's
+API answers exactly as a team's would.
+
+## 8. Done means
+
+1. Signing up produces a usable workspace with no
+   setup step.
+2. The first screen after signup is about a client
+   or a project, never about a workspace or a role.
+3. Team-coordination surfaces are absent, not
+   disabled-with-a-tooltip.
+4. Inviting someone flips the workspace to `team`,
+   and everything appears — with no migration.
+5. **No permission check behaves differently in
+   solo mode**, asserted by test.
+
+## 9. Risks
+
+- **Hiding by mode is one more reason a nav item
+  can be absent**, on top of permissions (Project 0)
+  and external-role filtering (Project 4). Three
+  independent reasons to hide one thing is how a
+  feature becomes unreachable for a user nobody
+  can explain. One resolver, one place, tested for
+  all three.
+- **Solo is the default, so it is the path most
+  users see first** — including agency users who
+  will immediately invite someone. The flip must
+  be obvious and reversible-feeling, or the
+  product looks like it is missing what it has.
