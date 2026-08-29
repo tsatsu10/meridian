@@ -264,6 +264,16 @@ Attachments need no `visibility` column:
 
 - A file on a **comment** (`comment_id` set) inherits that comment's visibility
   via the join. A file on an internal comment is internal by construction.
+
+  **That join is load-bearing and currently unconstrained.**
+  `attachments.comment_id` has **no foreign key** — unlike `task_id` and
+  `project_id`, which both have one — and the only comment tables in the
+  database are `note_comments` and the dead `file_comments`. A dangling
+  `comment_id` here does not merely orphan a row: the join returns nothing,
+  and "no visibility found" must never resolve to client-visible.
+  **This project adds the FK to `task_comments` with `ON DELETE CASCADE`**
+  when it creates that table, and the fail-closed default is asserted by a
+  test that deletes a comment out from under an attachment.
 - A file on the **task** (`comment_id` null) is **internal by default**, with an
   explicit "share with client" action — matching the fail-closed rule.
 

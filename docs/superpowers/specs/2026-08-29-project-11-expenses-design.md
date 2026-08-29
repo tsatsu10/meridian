@@ -90,6 +90,57 @@ stop.
 `comment_id`, `project_id` and `workspace_id`, with
 a working upload path. **It gains `expense_id`.**
 
+### That is the fourth owner column, and Project 16 said to stop
+
+Project 16 §8 set an explicit trigger: *"if
+`attachments` grows a fourth nullable owner column,
+the shape is wrong and it wants a polymorphic
+rethink **before** this project, not after."*
+
+**This is that column**, and the build order puts
+this project before Project 16 — so the trigger
+fires here, and until now no project owned it. A
+condition written into one spec's risk section does
+not execute itself.
+
+Counting honestly: `task_id`, `comment_id`,
+`project_id` are owners; `workspace_id` is tenant
+scope and does not count. `expense_id` makes four.
+
+**The decision is D44, and it is made here.** It is
+deliberately *not* "rewrite the table now": four
+nullable owners with a check constraint asserting
+exactly one is set is unpleasant but honest, and it
+is a smaller change than a polymorphic migration on
+a table three other projects are about to write to.
+What this project owes is the **constraint** — the
+shape's failure mode is a row owned by nothing or by
+two things at once, and nothing currently prevents
+either.
+
+**A fifth owner is where it changes.** Not a
+judgement call; the count is the trigger.
+
+### And two facts about the table that the specs got slightly wrong
+
+**`attachments` holds zero rows.** Project 16 §2
+distinguishes it from the dead `files` table on the
+grounds that "it has a write path". That is true of
+the *code* and not of the data — the distinction is
+real but weaker than stated, and the upload path
+should be exercised before three projects build on
+the assumption that it works.
+
+**`comment_id` has no foreign key**, while `task_id`
+and `project_id` both do. It also references nothing
+coherent: the only comment tables in the database
+are `note_comments` and `file_comments`, and the
+inventory rules the latter dead. Project 4 creates
+`task_comments` and its §6.5 makes file visibility
+**inherit through a join on this column** — so that
+join is load-bearing and currently unconstrained.
+**Project 4 adds the FK** when it creates the table.
+
 A receipt is not decoration: it is what makes a
 pass-through cost defensible to a client who asks,
 and to an accountant later. An expense may exist

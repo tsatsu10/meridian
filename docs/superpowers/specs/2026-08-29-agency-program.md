@@ -448,6 +448,7 @@ with four amendments from the dead-surface inventory:
 | D41 | **One signed outbound webhook is the entire integration story** | The program had none, while Streamtime, Synergist and Productive all ship Xero/QuickBooks/Zapier as headline features. Building connectors is a product in itself; **one outbound webhook on Project 18's event stream reaches Zapier, Make, n8n and Slack at once.** Signed, retried with backoff, disabled visibly when dead, and with inspectable deliveries — because every integration support conversation is "did it fire?" and the answer must not be "check the logs". No inbound webhooks, no app directory, no OAuth for third parties |
 | D42 | **Booked revenue is in; weighted pipeline stays out** | Project 6 declined forecasting wholesale as needing a CRM. The category splits a forecast into **booked recurring**, **booked project** and **weighted pipeline** — and only the third needs one. The first two are arithmetic on contracts this codebase already holds: retainer periods remaining before `ends_on` (D18), and accepted proposals plus fixed fees net of invoicing. **They are reported as two separate lines with no combined total**, because retainer revenue can be hired against and project revenue cannot, and a blended number invites exactly the decision it cannot support |
 | D43 | **The notification module's fate is Project 0's to decide, not Project 18's** | Same shape as Project 7 deferring `user_availability` to the inventory. It is a **live, mounted feature** — 15 controllers, a queue, a delivery service, a rule engine, a grouper — so the inventory owns it. Three things it must settle: adopt or replace the module; **which of the three email services survives** (`services/email/`, `services/`, and the simulated one in `notification/`); and the **2,838 seeded `notifications` rows**, which are nine evenly-sized buckets inside one 30-day window and include `achievement_unlocked` and `kudos_received` from the deleted team-awareness gamification. **The bell shows a fabricated feed** — the same object class as the 2,219 seeded time entries |
+| D44 | **`attachments` keeps four nullable owners and gains a check constraint; a fifth is where the shape changes** | Project 16 §8 wrote a trigger — *"if `attachments` grows a fourth nullable owner column, it wants a polymorphic rethink **before** this project"* — and **it had already fired**: Project 11's `expense_id` is the fourth (`task_id`, `comment_id`, `project_id`; `workspace_id` is tenant scope, not an owner), and Project 11 builds first. A polymorphic migration on a table three projects are about to write to costs more than it returns; the failure mode worth preventing is **a row owned by nothing, or by two things at once**, and nothing prevents either today. So: the constraint, in Project 11, where the column is added. Two facts corrected while checking: **`attachments` holds zero rows** — its write path exists in code and has never run, which is a weaker distinction from the dead `files` table than Project 16 claimed — and **`comment_id` has no foreign key** and references no surviving table, while Project 4's file-visibility rule inherits *through a join on it*. Project 4 adds the FK. **The transferable lesson is not the column count: a trigger condition living in a risk section belongs to no project, and therefore never executes** |
 | D36 | **Signup asks for an email, a name and a password. Nothing else, ever** | Not even agency-or-freelancer. A segmentation question is a survey answered aspirationally, and a self-declared "agency" of one is then shown a Team page with one name on it. The answer is derivable — inviting someone is what makes a workspace a team — and inference costs nothing when wrong, because `mode` changes only what is shown and self-corrects on the first invite. **One activation chain for both segments** (D35); "invited a colleague" is a separate milestone, not a competing definition |
 | D35 | **Name the activation event and instrument it** | 75% of users abandon in the first week if they struggle to start, and the single action correlating most with retention is the *activation event*. For a PM tool that is a chain, not a moment. **Meridian's is: a client, a project, and one tracked hour** — the smallest path that produces something only this product gives you. Project 8 owns getting someone there; nothing else in the program measured it at all |
 | D30 | **One rail-agnostic payment object on the invoice; MoMo is its first provider** | Not a MoMo feature. Payment records, partial and over payment, pending/failed/expired, idempotent webhooks, poll-on-read fallback — with card and USD able to plug into the same object without a rewrite, because a Ghanaian agency invoicing a foreign client **bills in USD and cannot pay by MoMo**. "Pay with MoMo" shows only on GHS invoices. Which provider ships first is a question for real users, not for this document |
@@ -812,11 +813,31 @@ missed, and the misses are consistent in kind.
 | Scoping P18 | **"The program has no job runner" was false.** Three cron schedulers boot with the API, and the digest one delivers nothing. Two decisions were reasoning from it and D15a was contradicting it |
 | Scoping P18 | The `notifications` bell is a **seeded feed** — 2,838 of 2,872 rows written by `seeds/08-analytics.ts`, two of the types belonging to gamification this program deleted |
 
-The last two were found by **querying the database and
-reading `index.ts`**, not by reading the plans — which
-is the same lesson in a new place. Six thousand words
-had been written about what to do when there is no
-scheduler, and one `grep` for `cron` settles it.
+| Reviewing the specs | **P4 built a second notification path** against P18's stream; **P9 depended on Project 13** for the mail path, which D31 had deferred indefinitely; **P5 notified nobody at all** — in the one workflow whose entire point is that a second person acts |
+| Reviewing the specs | **D37's `ends_on` gap was named, not closed** — P1 models the column and nothing reads it. Naming a gap in a decisions table does not give it to a project |
+| Reviewing the specs | **P16's trigger had already fired** — `attachments` reached four owner columns via P11, which builds first (D44). And `comment_id` has no FK, while P4's file-visibility rule joins through it |
+
+The database-and-`index.ts` findings were not found by
+reading the plans, which is the same lesson in a new
+place: six thousand words had been written about what to
+do when there is no scheduler, and one `grep` for `cron`
+settles it.
+
+**The spec-review findings share a different shape, and
+it is worth naming separately.** Every one of them is a
+**seam between two documents** — an obligation one spec
+assumed another held. P4 and P18 both owned
+notifications; P9 depended on a deferred project; P5's
+approver depended on somebody telling them; D37 named a
+watch no project adopted; P16 wrote a trigger P11 was
+supposed to notice. Each spec is internally coherent and
+the program is not, which is exactly the defect a
+document reviewed **on its own** cannot produce.
+
+**So: obligations belong to a project, never to a
+decisions table or a risk section.** That is the rule
+D44 exists to state, and four of the six findings above
+are instances of breaking it.
 
 **None of these were design errors.** They were specifics —
 an escaped string, a year parameter, a column nothing

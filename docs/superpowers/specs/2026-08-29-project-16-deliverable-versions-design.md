@@ -38,6 +38,18 @@ implementation, which was built on the wrong table.
 path, it carries `task_id`, `comment_id`, `project_id`
 and (from Project 11) `expense_id`.
 
+**Two corrections to that sentence**, both found by
+looking at the database rather than the schema file:
+
+- **`attachments` holds zero rows.** The write path
+  exists in code and has never been exercised. That is
+  still a real difference from `files`, which 404s by
+  construction — but it is a smaller one than "it has a
+  write path" implies, and three projects are about to
+  build on it.
+- **`comment_id` has no foreign key**, and references no
+  table that survives the inventory. Project 4 adds it.
+
 **Versions attach to `attachments`.** Do not revive
 `files`.
 
@@ -122,10 +134,27 @@ was given for.
 
 - **This is the third time the program has touched
   files** — Project 4 (task attachments), Project 11
-  (receipts), and now versions. If `attachments`
+  (receipts), and now versions. ~~If `attachments`
   grows a fourth nullable owner column, the shape is
   wrong and it wants a polymorphic rethink **before**
-  this project, not after.
+  this project, not after.~~
+
+  **The trigger has fired, and it fired unnoticed.**
+  Project 11's `expense_id` is the fourth owner, and
+  Project 11 is built before this one — so this risk
+  had already come true while still being written in
+  the future tense. **A trigger condition in a risk
+  section belongs to no project and therefore executes
+  never**; that is the lesson worth keeping, more than
+  the column count.
+
+  It is resolved as **D44**, in Project 11 where the
+  column is added: keep four nullable owners, add the
+  check constraint that exactly one is set, and treat a
+  **fifth** as the point where the shape changes. This
+  project inherits that and adds no owner column of its
+  own — a version hangs off a deliverable, not off a
+  new kind of parent.
 - **A version is not an approval.** Project 9 owns
   the decision; this owns the artefact. Keeping them
   separate is what stops either becoming a signature
