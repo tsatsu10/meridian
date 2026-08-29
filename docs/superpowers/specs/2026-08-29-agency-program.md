@@ -740,18 +740,36 @@ gains a `timezone` column in Project 1.
 
 ## 9. State — 2026-08-29
 
-| # | Project | Spec | Plan | Executed |
-|---|---|---|---|---|
-| 0 | Honesty pass + inventory | ✅ | ✅ 5 tasks | — |
-| 1 | Clients & engagements | ✅ | ✅ 17 tasks | **2 of 17** |
-| 2 | Billable time & rates | ✅ | ✅ 12 tasks | — |
-| 12 | Proposals & contracts | ✅ | ✅ 9 tasks | — |
-| 3 | Invoicing & delivery | ✅ | ✅ 10 tasks | — |
-| 4 | The real task page | ✅ | ✅ 26 tasks | — |
-| 5–11, 13 | | ❌ | ❌ | — |
+In build order. Every project has a spec, a plan and a
+UX section.
 
-**The whole first slice is planned.** Executed: Project 1's
-money helpers and the three tables.
+| # | Project | Plan | Executed |
+|---|---|---|---|
+| 0 | Honesty pass + inventory | 5 tasks | — |
+| 1 | Clients & engagements | 17 tasks | **2 of 17** |
+| 2 | Billable time & rates | 12 tasks | — |
+| 12 | Proposals & contracts | 9 tasks | — |
+| 3 | Invoicing & delivery | 10 tasks | — |
+| 14 | Invoice payments (MoMo) | 9 tasks | — |
+| 4 | The real task page | 26 tasks | — |
+| 5 | Timesheets & approval | 7 tasks | — |
+| 6 | Profitability & realization | 8 tasks | — |
+| 7 | Capacity & utilisation | 7 tasks | — |
+| 8 | Solo mode + activation | 6 tasks | — |
+| 9 | Client portal & approvals | 8 tasks | — |
+| 10 | Custom fields & saved views | 7 tasks | — |
+| 11 | Expenses | 7 tasks | — |
+| 15 | Import | 6 tasks | *unscheduled* |
+| 13 | Accounts & subscriptions | 8 tasks | **deferred (D31)** |
+
+**Everything is planned. Almost nothing is built.**
+Executed: Project 1's money helpers and its three
+tables.
+
+**Named, deliberately unplanned:** mobile and offline
+time capture (§4) — a platform decision this program
+has not made, and inventing a plan for it would
+pretend otherwise.
 
 ### The ratio is now the main risk
 
@@ -772,9 +790,16 @@ an escaped string, a year parameter, a column nothing
 populates, an ordering. That is what writing produces fluently
 and wrongly, and what running catches immediately.
 
-**So: execute before planning further.** Projects 5–11 and 13
-stay unwritten deliberately. Each still gets its own spec and
-TDD plan, written just before it starts, at the depth of the
-Project 4 plan — real test code, no placeholders.
+That argument was made when six projects were written.
+**All sixteen are written now**, at the user's direction,
+and the ratio it warned about is worse rather than better:
+roughly **12,000 lines of plan against 60 lines of code**.
 
-**Next artefact:** none. **Next action:** Project 1, Task 3.
+Every audit since has continued to find the same class of
+thing — a wrong type, a function that does not know about a
+sibling table, an event-ordering assumption, a test calling
+something nothing creates. **None were design errors.** They
+surface when something runs.
+
+**Next artefact: none. Next action: Project 1, Task 3** —
+one nullable column, an index, three tests.

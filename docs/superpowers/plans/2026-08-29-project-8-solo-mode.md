@@ -379,7 +379,119 @@ it("brings the team surfaces back with no data change", async () => {
 
 ---
 
-### Task 5: Verify end to end
+### Task 5: The activation chain, instrumented
+
+The spec's §6b names Meridian's activation event: **a
+client, a project, and one tracked hour.** Without
+measurement it stays an opinion, and every later
+argument about onboarding will be one too.
+
+**Files:**
+- Create: `apps/api/src/analytics/lib/activation.ts`
+- Modify: `apps/web/src/routes/dashboard/welcome.tsx`
+- Test: `apps/api/src/analytics/lib/__tests__/activation.integration.test.ts`
+
+**Interfaces:**
+- Produces: `activationState(workspaceId): { hasClient: boolean; hasProject: boolean; hasTrackedTime: boolean; activatedAt: Date | null; minutesToActivate: number | null }`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("is not activated with a client alone", async () => {
+  await createClient({ workspaceId, name: "ACME", currency: "GHS" });
+  const a = await activationState(workspaceId);
+  expect(a.hasClient).toBe(true);
+  expect(a.activatedAt).toBeNull();
+});
+
+it("activates on the first tracked hour, not the first project", async () => {
+  // The chain is the point. A project with no time
+  // is setup; time against a client is the thing
+  // only this product gives you.
+  await createClient({ workspaceId, name: "ACME", currency: "GHS" });
+  await createProject({ workspaceId, engagementId });
+  expect((await activationState(workspaceId)).activatedAt).toBeNull();
+
+  await logTime({ projectId, userId, durationSeconds: 3600, on: "2026-03-01" });
+  expect((await activationState(workspaceId)).activatedAt).not.toBeNull();
+});
+
+it("measures minutes from signup to activation", async () => {
+  // The benchmark is under fifteen. Past thirty,
+  // people leave.
+  const a = await activationState(workspaceId);
+  expect(a.minutesToActivate).toBeGreaterThan(0);
+});
+
+it("does not count time on an internal project", async () => {
+  // Activation means work against a CLIENT. Time on
+  // your own website is not the moment.
+  await logTime({ projectId: internalProjectId, userId, durationSeconds: 3600, on: "2026-03-01" });
+  expect((await activationState(workspaceId)).activatedAt).toBeNull();
+});
+
+it("never un-activates", async () => {
+  // Archiving the client later does not undo the
+  // fact that it happened.
+  await activate(workspaceId);
+  await archiveClient(clientId);
+  expect((await activationState(workspaceId)).activatedAt).not.toBeNull();
+});
+
+it("is scoped to one workspace", async () => { /* real Postgres */ });
+```
+
+- [ ] **Step 2: Run and confirm failure (not skipped)**
+
+- [ ] **Step 3: Implement, and wire the welcome screen to it**
+
+The welcome screen shows the chain — client, project,
+first hour — and its current position in it. **Three
+steps, each one screen.**
+
+- [ ] **Step 4: Write the web test**
+
+```typescript
+it("offers a template rather than an empty project form", async () => {
+  // Templates remove the blank-canvas problem, and
+  // Project 0's inventory already argued for keeping
+  // them on agency grounds - a website build is the
+  // same forty tasks. Same conclusion, both ends.
+  render(<Welcome step="project" />, { wrapper });
+  expect(screen.getByText(/start from a template/i)).toBeInTheDocument();
+});
+
+it("has no product tour, checklist widget or carousel", () => {
+  // The chain IS the onboarding.
+  render(<Welcome />, { wrapper });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.queryByText(/take a tour/i)).not.toBeInTheDocument();
+});
+
+it("disappears once activated", async () => {
+  // Not a permanent checklist in the sidebar.
+  render(<Welcome />, { wrapper: withActivation(true) });
+  expect(screen.queryByText(/add your first client/i)).not.toBeInTheDocument();
+});
+```
+
+- [ ] **Step 5: Run and commit**
+
+```bash
+git commit -m "feat: instrument the activation chain
+
+A client, a project, and one tracked hour - the
+smallest path producing something only this product
+gives you. Time on an internal project does not
+count: activation means work against a client.
+
+Without the measurement this is an opinion, and so
+is every later argument about onboarding."
+```
+
+---
+
+### Task 6: Verify end to end
 
 - [ ] **Step 1: Run both suites**
 
