@@ -19,7 +19,8 @@ Every task's requirements implicitly include this section.
 - **Fail-closed visibility.** `task_comments.visibility` is `NOT NULL DEFAULT 'internal'`. Any code path that forgets to set it produces a private comment, never a client-visible one.
 - **Visibility is filtered in the query, never in a response mapper.** Internal rows must never be *selected* for a client user.
 - **Never trust client-supplied visibility on write.** The server derives and overrides it.
-- **Real Postgres for every visibility test.** The shared mock at `apps/api/tests/helpers/test-database.ts` does `where: vi.fn().mockReturnThis()` and discards predicates. A mocked visibility test passes while leaking. Name these files `*.integration.test.ts` and skip cleanly when no `DATABASE_URL` is provisioned.
+- **Real Postgres for every visibility test.** The shared mock at `apps/api/tests/helpers/test-database.ts` does `where: vi.fn().mockReturnThis()` and discards predicates. A mocked visibility test passes while leaking. Name these files `*.integration.test.ts`.
+- **A skipped integration test is a failed one.** Gate with the repo's existing helper, not `process.env.DATABASE_URL ? describe : describe.skip` - `tests/setup.ts` pins `DATABASE_URL` to a `meridian_test` database that may not exist, so the naive gate reports green-looking skips and proves nothing. Copy the `connect()` helper from `middlewares/__tests__/custom-permission-override.integration.test.ts` (try the pinned DB, fall back to `.env`, then `describe.skipIf(!dbAvailable)`), and confirm the run says *failed*, never *skipped*, before implementing.
 - **Never use `rehype-raw`** in the comment render path. It is installed for other purposes; combining it with user-authored markdown reintroduces stored XSS.
 - **Never introduce `dangerouslySetInnerHTML`.** The web app currently has zero uses. Keep it at zero.
 - **Every web `fetch` passes `credentials: "include"`.** Omitting it produces 401s that appear only in production.
@@ -37,7 +38,7 @@ Every task's requirements implicitly include this section.
   Every web test in this plan assumes `mockFetch` is defined this way.
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`.
 - **Typecheck:** API `cd apps/api && npm run typecheck`. Web **must** use `npx tsc -p tsconfig.app.json --noEmit` — a bare `tsc --noEmit` in `apps/web` checks zero files.
-- **Schema changes:** add to `apps/api/src/database/schema.ts`, then `cd apps/api && npm run db:push`. Destructive changes (DROP) go in `apps/api/drizzle/manual/NNNN_*.sql`, applied by `npm run db:migrate:manual`, and must be idempotent.
+- **Schema changes: write explicit DDL, do not use `db:push` for new tables.** `push` requires a TTY, and on a create-tables diff it reaches `tablesResolver` and asks whether the new table is a **rename** of an existing one - a wrong answer there renames a live table instead of creating a new one. Put both additive and destructive DDL in `apps/api/drizzle/manual/NNNN_*.sql`, apply with `npm run db:migrate:manual`, and keep every statement idempotent. Keep the Drizzle definition in `schema.ts` in step with the SQL by hand; `typecheck` will not catch a drift between them.
 - **Branch:** this work lands on a **new branch cut from `main`**, not on
   `feat/aurora-auth-surface` (133 commits ahead and unmerged). Cherry-pick the
   spec and plan commits across. Expect one rebase where aurora's custom-roles
@@ -424,7 +425,7 @@ user_status tables are kept - working modules use their schema.ts definitions."
 - Modify: `apps/api/src/database/schema.ts`
 
 > No manual migration is needed: the indexes are declared in the `pgTable`
-> callbacks and `db:push` creates them.
+> callbacks and the manual DDL creates them.
 
 **Interfaces:**
 - Produces: `taskCommentTable`, `taskCommentMentionTable`, `taskWatcherTable` exported from `database/schema`, plus types `TaskComment`, `NewTaskComment`
@@ -551,10 +552,12 @@ export type NewTaskComment = typeof taskComments.$inferInsert;
 
 Ensure `uniqueIndex` is in the `drizzle-orm/pg-core` import at the top of the file; add it if absent.
 
-- [ ] **Step 2: Push the schema**
+- [ ] **Step 2: Write and apply the DDL**
 
-Run: `cd apps/api && npm run db:push`
-Expected: creates 3 tables. Review the printed statements before confirming — `push` is interactive and must not drop anything.
+Write `apps/api/drizzle/manual/NNNN_task_comments.sql` mirroring the Drizzle definitions exactly: `CREATE TABLE IF NOT EXISTS` for the three tables and `CREATE [UNIQUE] INDEX IF NOT EXISTS` for each index, including the unique `(comment_id, mentioned_user_id)` and `(task_id, user_id)` pairs.
+
+Run: `cd apps/api && npm run db:migrate:manual`
+Expected: reports the file applied.
 
 - [ ] **Step 3: Verify the fail-closed default in the database**
 
@@ -747,7 +750,7 @@ Expected: every line `OK`. Any `BAD` means a role slipped through the mapping �
 
 - [ ] **Step 7: Fix the write path that caused the split**
 
-`create-workspace.ts:84` writes `role: "admin"`. Change it to `"workspace-manager"`. Then reconcile the `userRole` pgEnum at `schema.ts:24` with the RBAC union — if the column is typed by that enum, it must gain the RBAC values before the migration in Step 4 can succeed; run `db:push` for the enum change first and re-run Step 5 if it failed on a constraint.
+`create-workspace.ts:84` writes `role: "admin"`. Change it to `"workspace-manager"`. Then reconcile the `userRole` pgEnum at `schema.ts:24` with the RBAC union — if the column is typed by that enum, it must gain the RBAC values before the migration in Step 4 can succeed; add the enum values in the same manual migration, before the UPDATE statements, and re-run if it failed on a constraint.
 
 - [ ] **Step 8: Consolidate the duplicate hierarchies**
 

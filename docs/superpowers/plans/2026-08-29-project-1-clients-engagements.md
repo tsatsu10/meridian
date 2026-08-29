@@ -22,13 +22,33 @@ Every task's requirements implicitly include this section.
 - **Archive, never delete.** No delete endpoint is written for clients or engagements — not a guarded one, none. Invoices will reference these rows permanently.
 - **Every list and read is workspace-scoped in the `WHERE` clause**, never filtered after the fact. Follow `middlewares/rbac.ts` `checkWorkspacePermission`.
 - **Permission keys are not type-checked.** `PermissionAction` is `type PermissionAction = string` (`types/rbac.ts:20`), so a misspelled key compiles cleanly. Every gate added here needs a test that exercises it.
-- **Real Postgres for every scoping, uniqueness and guard test.** The shared mock at `apps/api/tests/helpers/test-database.ts` does `where: vi.fn().mockReturnThis()` and discards predicates — a mocked scoping test passes while leaking. Name these `*.integration.test.ts` and skip cleanly when `DATABASE_URL` is unset.
+- **Real Postgres for every scoping, uniqueness and guard test.** The shared mock at `apps/api/tests/helpers/test-database.ts` does `where: vi.fn().mockReturnThis()` and discards predicates — a mocked scoping test passes while leaking. Name these `*.integration.test.ts`.
+- **A skipped integration test is a failed one.** Gate with the
+  repo's existing helper, not `process.env.DATABASE_URL ? describe :
+  describe.skip` — `tests/setup.ts` pins `DATABASE_URL` to a
+  `meridian_test` database that may not exist, so the naive gate
+  reports five green-looking skips and proves nothing. Copy the
+  `connect()` helper from
+  `middlewares/__tests__/custom-permission-override.integration.test.ts`
+  (try the pinned DB, fall back to `.env`, then
+  `describe.skipIf(!dbAvailable)`), and confirm the run says *failed*,
+  never *skipped*, before implementing.
 - **Web tests mock fetch the repo's way**, not with MSW (installed, unused, no `setupServer`). Follow `components/auth/__tests__/email-verification-banner.test.tsx`: `global.fetch = vi.fn()`, then `const mockFetch = global.fetch as unknown as ReturnType<typeof vi.fn>`.
 - **Every web `fetch` passes `credentials: "include"`.** Omitting it produces 401s that appear only in production.
 - **User-facing errors go through `userMessage(error, "action")`** from `@/lib/user-message`. Never hand-write "Failed to X".
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`.
 - **Typecheck:** API `cd apps/api && npm run typecheck`. Web **must** use `npx tsc -p tsconfig.app.json --noEmit` — a bare `tsc --noEmit` in `apps/web` checks zero files.
-- **Schema changes:** add to `apps/api/src/database/schema.ts`, then `cd apps/api && npm run db:push`. Destructive changes go in `apps/api/drizzle/manual/NNNN_*.sql` via `npm run db:migrate:manual`, and must be idempotent.
+- **Schema changes: write explicit DDL, do not use `db:push` for new
+  tables.** `push` requires a TTY, and on a create-tables diff it
+  reaches `tablesResolver` and asks whether the new table is a
+  **rename** of an existing one — a wrong answer there renames a live
+  table instead of creating a new one. Put both additive and
+  destructive DDL in `apps/api/drizzle/manual/NNNN_*.sql`, apply with
+  `npm run db:migrate:manual`, and keep every statement idempotent
+  (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`). Keep the
+  Drizzle definition in `schema.ts` in step with the SQL by hand; they
+  are two expressions of one shape and `typecheck` will not catch a
+  drift between them.
 - **Commit after every task.** Do not batch.
 
 ---
@@ -244,14 +264,30 @@ import { eq } from "drizzle-orm";
 import { getDatabase, initializeDatabase } from "../connection";
 import { clientTable, clientContactTable, workspaceTable, userTable } from "../schema";
 
-const d = process.env.DATABASE_URL ? describe : describe.skip;
+/**
+ * setup.ts pins DATABASE_URL to a dedicated `meridian_test`
+ * database; fall back to the environment's real one when that
+ * has not been created. Same helper as
+ * middlewares/__tests__/custom-permission-override.integration.test.ts.
+ */
+async function connect(): Promise<boolean> {
+  if (await initializeDatabase().then(() => true).catch(() => false)) {
+    return true;
+  }
+  const { config } = await import("dotenv");
+  const fallback = config({ path: "./.env" }).parsed?.DATABASE_URL;
+  if (!fallback) return false;
+  process.env.DATABASE_URL = fallback;
+  return initializeDatabase().then(() => true).catch(() => false);
+}
 
-d("clients schema", () => {
+const dbAvailable = await connect();
+
+describe.skipIf(!dbAvailable)("clients schema", () => {
   let workspaceId: string;
   let userId: string;
 
   beforeAll(async () => {
-    await initializeDatabase();
     const db = getDatabase();
     const [user] = await db.insert(userTable).values({
       email: `clients-schema-${Date.now()}@example.com`,
@@ -458,11 +494,15 @@ export type NewEngagement = typeof engagements.$inferInsert;
 
 Ensure `sql` is imported from `drizzle-orm` and `uniqueIndex` from `drizzle-orm/pg-core` at the top of the file; add whichever is missing.
 
-- [ ] **Step 4: Push and verify the constraints landed**
+- [ ] **Step 4: Write the DDL, apply it, and verify the constraints landed**
 
-Run: `cd apps/api && npm run db:push`
+Write `apps/api/drizzle/manual/0003_clients_engagements.sql` mirroring
+the Drizzle definitions exactly — `CREATE TABLE IF NOT EXISTS` for the
+three tables, `CREATE UNIQUE INDEX IF NOT EXISTS` for both unique
+indexes (including the `WHERE is_primary` partial one), and
+`ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS timezone`.
 
-Review the printed statements before confirming — `push` is interactive and must not drop anything.
+Run: `cd apps/api && npm run db:migrate:manual`
 
 Then:
 ```bash
@@ -598,7 +638,11 @@ Add `engagementIdx: index("idx_projects_engagement").on(table.engagementId)` to 
 
 - [ ] **Step 4: Push and run**
 
-Run: `cd apps/api && npm run db:push && npx vitest run src/database/__tests__/`
+Add the column to `schema.ts`, mirror it in a manual migration
+(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS engagement_id text
+REFERENCES engagements(id) ON DELETE SET NULL`, plus its index), then:
+
+Run: `cd apps/api && npm run db:migrate:manual && npx vitest run src/database/__tests__/`
 Expected: **PASS**, 7 cases. The 28 existing projects keep `engagement_id = NULL`, which is the correct state for them — they are demo data with no client.
 
 - [ ] **Step 5: Commit**
