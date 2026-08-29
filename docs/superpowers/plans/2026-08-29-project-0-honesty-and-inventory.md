@@ -201,6 +201,22 @@ The spec's §4 is the starting position, not the answer. Overturn it where the d
 - **`project_notes` + `note_comments`** (0 rows) — decide **against the Project 4 design**, not in isolation. Two comment systems in one product is how this codebase got its duplicate tables.
 - **Calendar** (0 events) — tasks already carry dates and every customer owns Google Calendar. High cost, unproven need.
 
+- [ ] **Step 2b: Settle the notification subsystem — D43**
+
+Project 18 is blocked on this and says so. It is a **live, mounted feature**, so it belongs here rather than there. Three decisions, all recorded in section C:
+
+- **The module.** `/api/notification` is 15 controllers plus a queue, a delivery service, a grouper, a rule engine, digest generation and templates — roughly 1,500 lines. **Nothing outside it calls `lib/notifications.ts`**: not task assignment, not comments, not invites. It is wired to itself. Adopt it or replace it, and read it before assuming scaffolding written for a feature nobody wired is a head start.
+- **The three email services.** `services/email/email-service.ts`, `services/email-service.ts` (real nodemailer, used by workspace invites) and `notification/services/email-service.ts` (simulated — production returns `false` with the implementation in a comment block). Exactly one survives. Name it.
+- **The seeded rows.** `notifications` holds 2,872 rows; ~2,838 are nine evenly-sized buckets written by `seeds/08-analytics.ts` inside one 30-day window, two of them (`achievement_unlocked`, `kudos_received`) belonging to the team-awareness gamification this program deleted. Only `workspace` (33) and `time-entry` (1) are organic. **This is the same object as the 2,219 seeded time entries** and should be decided the same way.
+
+Verify the counts before deciding rather than trusting the numbers above — they were taken on one machine on 2026-08-29:
+
+```bash
+psql "$DATABASE_URL" -c "select type, count(*), min(created_at)::date, max(created_at)::date from notifications group by 1 order by 2 desc;"
+```
+
+Also record that **three cron schedulers start on every boot** (`index.ts` — digest, alert rules, scheduled reports; D39). Whether they keep running is part of this decision, and a scheduler that runs while its delivery path returns `false` is worse than no scheduler.
+
 - [ ] **Step 2a: Settle the settings area as a whole**
 
 **Nineteen of the fifty-seven routes are under

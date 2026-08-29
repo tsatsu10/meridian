@@ -35,8 +35,17 @@ A period can be derived because it is a *calculation*.
 comments on, and completes. It has to exist.
 
 So recurrence needs something to create rows on a
-schedule, and this program has nothing that runs on
-its own.
+schedule.
+
+**Correction (D39): something does run on its own, and
+it cannot be trusted with this.** `node-cron` starts
+three schedulers on every boot. One of them is a digest
+generator whose production email path returns `false`
+without sending. That is not a job runner this project
+can hand a billing-adjacent responsibility to — it is
+the silent-failure mode D18 was written to avoid,
+already running. The conclusion below is unchanged; it
+just no longer rests on "nothing exists".
 
 ### The answer: materialise on read, not on a timer
 
@@ -55,9 +64,14 @@ created.** No scheduler, no cron, no queue.
 **The cost, stated plainly:** an occurrence does not
 exist until someone opens the product, so nothing can
 notify anyone about a task nobody has looked at yet.
-When a job runner arrives — Project 13 will likely
-need one — this becomes a scheduled call to the same
-function, and nothing else changes.
+
+**Project 18 accepts that cost rather than removing
+it** — its event set (D40) is money and decisions, not
+task chatter, so an unmaterialised occurrence is not
+something anyone was waiting to be told about. If a
+*trustworthy* scheduler is ever built, this becomes a
+scheduled call to the same function and nothing else
+changes.
 
 ## 3. What recurs
 

@@ -167,15 +167,67 @@ constantly and the confusion is expensive: one is
 manage clients**, at the component level — not
 hidden by CSS, not fetched and then not rendered.
 
+## 5b. Booked revenue — reversing half a decline
+
+An earlier draft declined forecasting outright, as
+"needs Project 12's proposals plus a CRM". **That was
+half right, and the half that was wrong is the half
+worth having.**
+
+The category splits a revenue forecast into three
+parts, and every source repeats the same split:
+**booked recurring revenue**, **booked project
+revenue**, and **weighted pipeline**.
+
+Only the third needs a CRM. **The first two are
+already in this codebase:**
+
+| Line | Source | Computation |
+|---|---|---|
+| Booked recurring | `engagements` of type `retainer` | period value × periods remaining before `ends_on`, periods derived (D18) |
+| Booked project | accepted proposals (Project 12) and `fixed_fee` engagements | agreed amount − already invoiced |
+
+Both are **signed commitments already recorded**, not
+predictions. This is not forecasting; it is arithmetic
+on contracts that exist, which is why it belongs here
+and not in a CRM.
+
+**Weighted pipeline stays declined.** Deal stages and
+close probabilities are a CRM, and a half-built one is
+a stale opportunity list that makes the total wrong.
+
+### The rules
+
+**Retainer and project revenue are separate lines,
+never one total.** This is the one structural rule
+every source insists on, and for a good reason:
+retainer revenue is predictable enough to hire
+against, project revenue is not. A single blended
+number invites exactly the decision it cannot support.
+
+**An engagement with no `ends_on` contributes nothing
+beyond the current period.** An open-ended retainer is
+not infinite revenue, and extrapolating it is how a
+forecast becomes fiction. It reads as ongoing, not as
+a number.
+
+**Booked is not cash.** It says what has been agreed,
+not what has been invoiced or received. Cash-flow
+projection still needs payments and stays out.
+
+**Unknown remains unknown** — §5a's rule applies here
+hardest, because a booked-revenue number that quietly
+omits an engagement nobody priced is worse than no
+number at all.
+
 ## 6. Out of scope
 
-Forecasting and pipeline-weighted revenue (needs
-Project 12's proposals plus a CRM). Cash-flow
-projection (needs payments; D2 says Meridian is not the
-record of money received). Per-person profitability as
-a performance measure — the numbers support it and
-using them that way is a management choice, not a
-feature.
+Pipeline-weighted revenue and deal stages — a CRM
+(§5b). Cash-flow projection (needs payments; D2 says
+Meridian is not the record of money received).
+Per-person profitability as a performance measure —
+the numbers support it and using them that way is a
+management choice, not a feature.
 
 ## 7. Done means
 
@@ -189,6 +241,11 @@ feature.
    a user could check by hand.
 5. The six fabricated tables are gone.
 6. Unknown is never rendered as zero.
+7. Booked recurring and booked project revenue are
+   reported as **two separate lines**, from signed
+   engagements and accepted proposals only.
+8. An open-ended retainer never extrapolates past the
+   current period.
 
 ## 8. Risks
 
@@ -203,3 +260,14 @@ feature.
 - **Cost rates are optional in Project 2**, so margin is
   unavailable for workspaces that never set them. That
   must read as *unavailable*, not as 100%.
+- **Booked revenue will be read as a forecast**, because
+  that is what the word means to everyone who sees it.
+  It is not one — it is signed work not yet delivered,
+  and the labelling has to carry that or the first
+  hiring decision made on it is made on a number that
+  never claimed to include new business.
+- **It also depends on Project 12 having shipped.**
+  Without accepted proposals the project line is only
+  fixed-fee engagements, which is honest but partial —
+  and partial-and-unlabelled is the failure mode §5a
+  exists to prevent.

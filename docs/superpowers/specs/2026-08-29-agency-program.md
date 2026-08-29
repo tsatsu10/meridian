@@ -132,7 +132,7 @@ separate demolition project — except rule 5, which is immediate.
 
 ## 4. The program
 
-Eleven projects. Each produces working, shippable software.
+Nineteen projects. Each produces working, shippable software.
 
 | # | Project | Delivers | Serves |
 |---|---|---|---|
@@ -154,6 +154,7 @@ Eleven projects. Each produces working, shippable software.
 | 15 | **Import** | Bringing two years of somebody else's data in | both |
 | 16 | **Deliverable versions** | v1, v2, v3 — and which one was approved | agency |
 | 17 | **Recurring work** | Retainer work is repetitive; stop retyping it | both |
+| 18 | **Notifications, digests & webhooks** | The product finally tells someone; one webhook = every integration | both |
 
 ### Named but unscheduled
 
@@ -178,7 +179,13 @@ answer is a platform decision (PWA with a local queue,
 versus native) that this program has not made. **Naming
 it beats discovering it in a sales call.**
 
-**Build order:** 0, 1, 2, **12**, 3, **14**, 4, 5, 6, 7, 8, 9, 10, 11.
+**Build order:** 0, 1, 2, **12**, 3, **14**, **18**, 4, 5, 6, 7, 8, 9, 10, 11.
+
+**Project 18 follows Project 14**, because its headline
+event — *this invoice is overdue* — cannot exist until
+invoices and payments do. Everything before it emits
+events once the stream lands; nothing before it is
+blocked waiting for one.
 
 **Project 13 is deferred indefinitely (D31).** The first ten
 customers are invoiced by hand. Stripe does not support Ghana as
@@ -432,10 +439,15 @@ with four amendments from the dead-surface inventory:
 | # | Decision | Rationale |
 |---|---|---|
 | D1 | **Both freelancers and agencies are customers** | The freelancer product is a strict subset; Projects 1–3 serve it completely with no duplicated work |
-| D2 | **Track and export, not native invoicing** — ~~no payment reconciliation~~ **superseded in part by D30** | Tax, reconciliation and dunning are a regulated pit with no end; agencies already own accounting software. **Revised 2026-08-29:** the "no payments" half was reasoned from a Western market where an invoice is emailed and paid by bank transfer weeks later. Where a client pays by mobile money against a payment request, collection is a webhook away and refusing it removes the product's most useful daily moment. Tax and dunning stay out; **payments come in (D30)** |
+| D2 | **Track and export, not native invoicing** — ~~no payment reconciliation~~ **superseded in part by D30** | Tax, reconciliation and dunning are a regulated pit with no end; agencies already own accounting software. **Revised 2026-08-29:** the "no payments" half was reasoned from a Western market where an invoice is emailed and paid by bank transfer weeks later. Where a client pays by mobile money against a payment request, collection is a webhook away and refusing it removes the product's most useful daily moment. Tax and dunning stay out; **payments come in (D30)**. **Further revised:** the *export* half was never specified beyond existing. Project 18 §8 makes it a **column-mapped accounting export** — columns named for what an accountant maps them to, with client identifier, tax code, currency and issue date, documented — rather than a dump of internal column names. Still not a Xero or QuickBooks API sync: two OAuth integrations with chart-of-accounts mapping is its own product, and D41's webhook plus a clean CSV covers the same ground for a five-person agency |
 | D34 | **Build to WCAG 2.1 AA from the start, though we are currently exempt** | The European Accessibility Act has been enforceable since June 2025 and covers B2B SaaS reachable by EU users regardless of where the company sits. **Meridian qualifies for the microenterprise exemption today** (under 10 people and under €2M), so this is not a legal blocker — it is architectural debt. Accessibility built into a component costs almost nothing; retrofitted across a finished product it is a rewrite of every component, and the exemption disappears exactly when a rewrite is least affordable |
 | D37 | **Six gaps an agency hits monthly, closed** | Found by walking an ordinary month rather than reading the plans: nothing showed **what is outstanding** (`due_at` existed and only comments mentioned it); nothing watched an engagement's **`ends_on`**, so working past a signed agreement surfaced at invoicing; **leave was declined twice** while Project 7 computed availability from a working pattern, making someone on two weeks' holiday read as eighty free hours; there was **no version story** for deliverables; **`recurring_patterns` appeared in no plan** though retainer work is definitionally repetitive; and **project templates were fully built with zero rows**, decided-to-keep by Project 0 and owned by nobody |
-| D38 | **Materialise-on-read wherever there is no scheduler** | D18 derived billing periods because a missed scheduled run silently stops billing. A recurring *task* cannot be derived — it is a row people assign and complete — so Project 17 creates overdue occurrences when someone opens the project. Same shape as Project 14's payment reconciliation: **the fallback is the design, not a patch on one.** When a job runner arrives it becomes a scheduled call to the same function |
+| D38 | **Materialise-on-read wherever there is no scheduler** | D18 derived billing periods because a missed scheduled run silently stops billing. A recurring *task* cannot be derived — it is a row people assign and complete — so Project 17 creates overdue occurrences when someone opens the project. Same shape as Project 14's payment reconciliation: **the fallback is the design, not a patch on one.** ~~When a job runner arrives~~ **Corrected by D39: one exists.** It becomes a scheduled call to the same function *if that scheduler is ever made trustworthy* — and the function stays correct without it either way. Project 18 makes this the **third** dependant, which per Project 16's risk note is where one shared implementation becomes justified |
+| D39 | **A job runner exists, and it is untrusted scaffolding — not a capability** | Found while scoping Project 18, and it contradicts D18 and D38 in prose while D15a already named "a notification queue, a digest generator" in the opposite direction. `node-cron` is a dependency and `index.ts` starts **three schedulers on every boot** (digest `:434`, alert rules `:445`, scheduled reports). Its production email path is `logger.warn` + `return false` with the implementation in a comment. **A scheduler that runs faithfully and delivers nothing is worse than none**, because it looks like coverage. The premises in D18, D38 and Project 17 §2 are corrected; **their conclusions are not** — derive-on-read and materialise-on-read hold *because* they do not depend on a background process |
+| D40 | **Nothing in this program told anyone anything, and that is a cash-flow bug** | Invoices, payments, approvals and timesheets all relied on the other party logging in and looking. The one event with no actor — **an invoice becoming overdue** — is the most valuable thing the product can say and the only one nothing could produce. Project 18 adds it, materialised on read per D38, idempotently. The event set is deliberately small and every member of it is money or a decision someone is waiting on; **task-level chatter is excluded**, because a bell that fires on every comment is a bell nobody opens twice |
+| D41 | **One signed outbound webhook is the entire integration story** | The program had none, while Streamtime, Synergist and Productive all ship Xero/QuickBooks/Zapier as headline features. Building connectors is a product in itself; **one outbound webhook on Project 18's event stream reaches Zapier, Make, n8n and Slack at once.** Signed, retried with backoff, disabled visibly when dead, and with inspectable deliveries — because every integration support conversation is "did it fire?" and the answer must not be "check the logs". No inbound webhooks, no app directory, no OAuth for third parties |
+| D42 | **Booked revenue is in; weighted pipeline stays out** | Project 6 declined forecasting wholesale as needing a CRM. The category splits a forecast into **booked recurring**, **booked project** and **weighted pipeline** — and only the third needs one. The first two are arithmetic on contracts this codebase already holds: retainer periods remaining before `ends_on` (D18), and accepted proposals plus fixed fees net of invoicing. **They are reported as two separate lines with no combined total**, because retainer revenue can be hired against and project revenue cannot, and a blended number invites exactly the decision it cannot support |
+| D43 | **The notification module's fate is Project 0's to decide, not Project 18's** | Same shape as Project 7 deferring `user_availability` to the inventory. It is a **live, mounted feature** — 15 controllers, a queue, a delivery service, a rule engine, a grouper — so the inventory owns it. Three things it must settle: adopt or replace the module; **which of the three email services survives** (`services/email/`, `services/`, and the simulated one in `notification/`); and the **2,838 seeded `notifications` rows**, which are nine evenly-sized buckets inside one 30-day window and include `achievement_unlocked` and `kudos_received` from the deleted team-awareness gamification. **The bell shows a fabricated feed** — the same object class as the 2,219 seeded time entries |
 | D36 | **Signup asks for an email, a name and a password. Nothing else, ever** | Not even agency-or-freelancer. A segmentation question is a survey answered aspirationally, and a self-declared "agency" of one is then shown a Team page with one name on it. The answer is derivable — inviting someone is what makes a workspace a team — and inference costs nothing when wrong, because `mode` changes only what is shown and self-corrects on the first invite. **One activation chain for both segments** (D35); "invited a colleague" is a separate milestone, not a competing definition |
 | D35 | **Name the activation event and instrument it** | 75% of users abandon in the first week if they struggle to start, and the single action correlating most with retention is the *activation event*. For a PM tool that is a chain, not a moment. **Meridian's is: a client, a project, and one tracked hour** — the smallest path that produces something only this product gives you. Project 8 owns getting someone there; nothing else in the program measured it at all |
 | D30 | **One rail-agnostic payment object on the invoice; MoMo is its first provider** | Not a MoMo feature. Payment records, partial and over payment, pending/failed/expired, idempotent webhooks, poll-on-read fallback — with card and USD able to plug into the same object without a rewrite, because a Ghanaian agency invoicing a foreign client **bills in USD and cannot pay by MoMo**. "Pay with MoMo" shows only on GHS invoices. Which provider ships first is a question for real users, not for this document |
@@ -455,9 +467,9 @@ with four amendments from the dead-surface inventory:
 | D13 | **Rounding applied per invoice line, ceiling, default none; actual never destroyed** | Per-entry ceiling inflates a fragmented day 3.75×; actual hours are needed for utilisation and for answering a client; see §8b |
 | D14 | **`duration` → `duration_seconds`; money in integer minor units** | A timer yields seconds, and an undocumented unit beside a neighbour marked `// in days` is a 60× error waiting to happen |
 | D15 | **Workspace isolation via a scoped-query helper + conformance test** | Per-route discipline has failed four times here; a test that enumerates routes converts it into a red suite (§8c) |
-| D16 | **Invoice delivery: download only — the user sends it** | No mail provider to provision, no deliverability, bounces or spam reputation to own; freelancers already email clients from their own address |
+| D16 | **Invoice delivery: download only — the user sends it** | No mail provider to provision, no deliverability, bounces or spam reputation to own; freelancers already email clients from their own address. **Scope clarified by D40:** this refused to email *clients*. Project 18 emails **your own signed-in user** about their own overdue invoice — a different act to a different recipient, and the one thing the product cannot do without. That boundary must not erode into "and the client too" |
 | D17 | **PDF via styled HTML → browser print** | Zero dependencies against a Chromium binary in the image; the invoice stays trivially restylable. Margins are the browser's, which is an acceptable trade for a first release |
-| D18 | **Billing periods derived on read, not materialised; a recurring invoice is generated by a human action, never a job** | The program has no job runner, and a missed scheduled run silently stops billing. Rollover is computed from history rather than stored |
+| D18 | **Billing periods derived on read, not materialised; a recurring invoice is generated by a human action, never a job** | ~~The program has no job runner~~ **— premise corrected by D39; the conclusion stands.** A missed scheduled run silently stops billing, and a scheduler *does* exist here whose email path returns `false` — which is that failure, running today. Derive-on-read holds because it does not trust a background process, not because none exists. Rollover is computed from history rather than stored |
 | D19 | **Workspace timezone decides day and period boundaries** | Matches how a small agency actually says "March"; per-user day boundaries are the source of every hard bug in this area |
 | D15a | **Supersedes D15** — isolation must cover non-route paths, and RLS is back on the table | The guard as written enumerates the *route table*. Meridian already has exports, a notification queue, a digest generator and monitoring services that are not routes. The literature names exactly these — background jobs, scheduled tasks, queues, exports — as where tenant context silently disappears, and recommends `tenant_id` everywhere plus RLS from day one. A leak in SaaS is a breach notification, not a bug |
 | D20 | **Workspace is the tenant; no `accounts` layer above it** | Every decision already assumes it (D12's sequence is "per workspace = one legal entity", D19's timezone likewise); the audience is one business; an extra scope level in a codebase with four documented scoping failures is the opposite of what D15 exists to fix. **The decision most worth challenging** — adding the layer later touches every FK and every scope |
@@ -756,9 +768,10 @@ UX section.
 | 12 | Proposals & contracts | 9 tasks | — |
 | 3 | Invoicing & delivery | 10 tasks | — |
 | 14 | Invoice payments (MoMo) | 9 tasks | — |
+| 18 | Notifications, digests & webhooks | *spec only* | — |
 | 4 | The real task page | 26 tasks | — |
 | 5 | Timesheets & approval | 7 tasks | — |
-| 6 | Profitability & realization | 8 tasks | — |
+| 6 | Profitability, realization **& booked revenue** | 9 tasks | — |
 | 7 | Capacity & utilisation | 7 tasks | — |
 | 8 | Solo mode + activation | 6 tasks | — |
 | 9 | Client portal & approvals | 8 tasks | — |
@@ -789,6 +802,14 @@ missed, and the misses are consistent in kind.
 | Auditing P12 | The public page would have been redirected to sign-in — the feature was dead on arrival |
 | Auditing P3 | A CSV assertion off by one doubled quote; `due_at` with nothing to compute from |
 | Auditing P1/P2 | The role reduction was sequenced sixth while two projects built permissions on the old matrix |
+| Scoping P18 | **"The program has no job runner" was false.** Three cron schedulers boot with the API, and the digest one delivers nothing. Two decisions were reasoning from it and D15a was contradicting it |
+| Scoping P18 | The `notifications` bell is a **seeded feed** — 2,838 of 2,872 rows written by `seeds/08-analytics.ts`, two of the types belonging to gamification this program deleted |
+
+The last two were found by **querying the database and
+reading `index.ts`**, not by reading the plans — which
+is the same lesson in a new place. Six thousand words
+had been written about what to do when there is no
+scheduler, and one `grep` for `cron` settles it.
 
 **None of these were design errors.** They were specifics —
 an escaped string, a year parameter, a column nothing
@@ -805,6 +826,13 @@ thing — a wrong type, a function that does not know about a
 sibling table, an event-ordering assumption, a test calling
 something nothing creates. **None were design errors.** They
 surface when something runs.
+
+**Project 18 has a spec and deliberately no plan.**
+Writing a nineteenth plan would add several hundred
+lines to the wrong side of that ratio, and its first
+task is a decision Project 0 has not made yet (D43).
+The plan gets written when the inventory rules on the
+notification module — not before.
 
 **Next artefact: none. Next action: Project 1, Task 3** —
 one nullable column, an index, three tests.

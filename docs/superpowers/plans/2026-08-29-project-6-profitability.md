@@ -40,6 +40,7 @@
 | `apps/api/src/analytics/lib/margin.ts` | bill − cost, stamped |
 | `apps/api/src/analytics/lib/realization.ts` | invoiced ÷ billable value |
 | `apps/api/src/analytics/lib/billable-value.ts` | **The shared denominator** |
+| `apps/api/src/analytics/lib/booked-revenue.ts` | Signed work not yet delivered (spec §5b) |
 | `apps/api/src/analytics/controllers/get-engagement-health.ts` | One engagement, all four |
 | `apps/api/src/analytics/controllers/get-workspace-summary.ts` | Across clients |
 | `apps/api/drizzle/manual/0009_drop_fabricated_metrics.sql` | The six tables |
@@ -575,6 +576,156 @@ noticed."
 
 ---
 
+### Task 7c: Booked revenue — two lines, never one
+
+Spec §5b. Everything above looks backwards; this is the only thing in Project 6 that looks forward, and it is arithmetic on signed contracts rather than a forecast.
+
+**Files:**
+- Create: `apps/api/src/analytics/lib/booked-revenue.ts`
+- Test: `apps/api/src/analytics/lib/__tests__/booked-revenue.test.ts`
+- Modify: `apps/api/src/analytics/controllers/get-workspace-summary.ts`
+- Modify: `apps/web/src/routes/dashboard/analytics.tsx`
+
+**Interfaces:**
+- Consumes: `derivePeriods(engagement, asOf)` from Project 3 (D18); `billableValue` from Task 1 is **not** used — booked revenue is contract value, not worked value.
+- Produces:
+
+```typescript
+export type BookedRevenue = {
+  recurring: { amount: number | null; through: string | null; openEnded: number };
+  project:   { amount: number | null; unpriced: number };
+};
+
+export function bookedRevenue(
+  engagements: Engagement[],
+  proposals: AcceptedProposal[],
+  invoicedByEngagement: Map<string, number>,
+  asOf: Date,
+): BookedRevenue;
+```
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+const asOf = new Date("2026-03-15T00:00:00Z");
+
+it("counts a retainer's remaining periods, not its whole life", () => {
+  // Monthly retainer at GHS 500.00, ends 2026-06-30.
+  // Remaining after 15 March: Apr, May, Jun = 3.
+  // March is the CURRENT period and is already being
+  // earned, so it is not 'booked' future revenue.
+  const r = bookedRevenue(
+    [retainer({ periodAmount: 50000, cadence: "monthly", endsOn: "2026-06-30" })],
+    [], new Map(), asOf,
+  );
+  expect(r.recurring.amount).toBe(150000);
+  expect(r.recurring.through).toBe("2026-06-30");
+});
+
+it("does not extrapolate an open-ended retainer", () => {
+  // Spec §5b: an open-ended retainer is not infinite
+  // revenue. It contributes zero and is COUNTED, so the
+  // screen can say the total excludes it.
+  const r = bookedRevenue(
+    [retainer({ periodAmount: 50000, cadence: "monthly", endsOn: null })],
+    [], new Map(), asOf,
+  );
+  expect(r.recurring.amount).toBe(0);
+  expect(r.recurring.openEnded).toBe(1);
+});
+
+it("counts a fixed fee net of what is already invoiced", () => {
+  const e = fixedFee({ id: "eng-1", budgetAmount: 800000 });
+  const r = bookedRevenue([e], [], new Map([["eng-1", 300000]]), asOf);
+  expect(r.project.amount).toBe(500000);
+});
+
+it("never lets an over-invoiced engagement go negative", () => {
+  // Invoicing more than the fee is a commercial event
+  // (a change order nobody recorded). Booked work
+  // remaining is zero, not minus.
+  const e = fixedFee({ id: "eng-1", budgetAmount: 800000 });
+  const r = bookedRevenue([e], [], new Map([["eng-1", 900000]]), asOf);
+  expect(r.project.amount).toBe(0);
+});
+
+it("counts an accepted proposal that has no engagement yet", () => {
+  const r = bookedRevenue([], [acceptedProposal({ amount: 250000 })], new Map(), asOf);
+  expect(r.project.amount).toBe(250000);
+});
+
+it("does not double-count a proposal already converted to an engagement", () => {
+  // Project 12 copies accepted terms ONTO the engagement
+  // (D23). If both are counted the number is exactly
+  // twice the truth, which is the single most likely
+  // defect in this function.
+  const e = fixedFee({ id: "eng-1", budgetAmount: 250000, proposalId: "prop-1" });
+  const r = bookedRevenue([e], [acceptedProposal({ id: "prop-1", amount: 250000 })], new Map(), asOf);
+  expect(r.project.amount).toBe(250000);
+});
+
+it("returns null rather than a partial total when an engagement has no price", () => {
+  // §5a's rule. A booked total that silently omits an
+  // unpriced engagement is worse than no total.
+  const r = bookedRevenue(
+    [fixedFee({ id: "eng-1", budgetAmount: null })],
+    [], new Map(), asOf,
+  );
+  expect(r.project.amount).toBeNull();
+  expect(r.project.unpriced).toBe(1);
+});
+
+it("keeps recurring and project revenue apart", () => {
+  const r = bookedRevenue(
+    [retainer({ periodAmount: 50000, cadence: "monthly", endsOn: "2026-06-30" }),
+     fixedFee({ id: "eng-2", budgetAmount: 800000 })],
+    [], new Map(), asOf,
+  );
+  expect(r.recurring.amount).toBe(150000);
+  expect(r.project.amount).toBe(800000);
+  // There is deliberately no `total` field. Spec §5b:
+  // a blended number invites a hiring decision it
+  // cannot support.
+  expect(r).not.toHaveProperty("total");
+});
+
+it("excludes a T&M engagement entirely", () => {
+  // T&M is not booked. Nobody agreed an amount; the
+  // not-to-exceed cap is a ceiling, not a commitment.
+  const r = bookedRevenue([timeAndMaterials({ budgetAmount: 900000 })], [], new Map(), asOf);
+  expect(r.project.amount).toBe(0);
+});
+```
+
+- [ ] **Step 2: Run to verify it fails**
+
+Run: `npm run test -w apps/api -- booked-revenue`
+Expected: FAIL — `booked-revenue.ts` does not exist.
+
+- [ ] **Step 3: Implement**
+
+Pure function, no database. It takes rows and a clock value; the controller does the querying. Remaining retainer periods come from `derivePeriods` (D18) — do not compute month arithmetic here, or this function and the invoice generator will disagree about what March means (D19: the workspace timezone decides).
+
+- [ ] **Step 4: Run to verify it passes**
+
+Run: `npm run test -w apps/api -- booked-revenue`
+Expected: PASS, 9 tests.
+
+- [ ] **Step 5: Surface it, with the labels the spec requires**
+
+In `get-workspace-summary.ts`, return `bookedRevenue` alongside the backward-looking figures. On the analytics screen render **two labelled lines** — "Booked recurring" and "Booked project work" — and, where `openEnded > 0` or `unpriced > 0`, the sentence that says what the number leaves out: *"Excludes 2 open-ended retainers"*, *"1 engagement has no agreed amount"*. A `null` amount reads **not available** with its reason, per §5a. Never render a combined total.
+
+Guard it with the same permission as margin (Task 7): booked revenue is commercial information, and a member does not see it.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add apps/api/src/analytics/lib/booked-revenue.ts apps/api/src/analytics/lib/__tests__/booked-revenue.test.ts apps/api/src/analytics/controllers/get-workspace-summary.ts apps/web/src/routes/dashboard/analytics.tsx
+git commit -m "feat(analytics): booked recurring and project revenue, as two lines"
+```
+
+---
+
 ### Task 8: Verify end to end
 
 - [ ] **Step 1: Run both suites**
@@ -607,3 +758,4 @@ cd ../web && npm run test:run && npx tsc -p tsconfig.app.json --noEmit && npm ru
 5. The six fabricated tables and their definitions are gone.
 6. Unknown renders as unavailable with a reason, never as zero.
 7. Cost and margin are invisible to members and to external roles.
+8. Booked recurring and booked project revenue render as two separate lines, with no combined total, and say what they exclude.
