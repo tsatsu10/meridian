@@ -296,7 +296,12 @@ Currently referred here:
   adds the FK; **exercise the upload path once** and
   record whether it works, because a fourth project
   assuming it does is how this list gets longer.
-- **`/accept-invitation` is a finished screen in front of a 404** (D48). `routes/accept-invitation.tsx` POSTs to `/api/workspace/invitations/accept`, and that endpoint is inside a `/* */` block in `workspace/index.ts:111–171`. **This is rule 5 of the honesty pass, not a Project 8 problem** — a user following an invite link today gets a broken page, and Project 8 is many projects away. Decide here whether the screen is hidden now and built there, or built now.
+- **Workspace invitations are broken at three layers, and one of them is live** (D48). **This is rule 5 of the honesty pass and it has an action, not just a decision** — Project 8 builds the real flow, but it is many projects away and this is minting dead links now.
+  1. `POST /workspace/invites/generate-link` **works**, is reachable from `settings/team-management.tsx:292`, **writes a `workspace_invites` row**, and returns `${frontendBaseUrl}/invite/${token}`.
+  2. **There is no `/invite/:token` route in the web.** The only invite screen is `/accept-invitation`, and it reads the token from a **query parameter**, not a path segment — so the generated URL is wrong even against the screen that exists.
+  3. `/accept-invitation` POSTs to `/api/workspace/invitations/accept`, which is inside a `/* */` block at `workspace/index.ts:111–171` — a **404**.
+
+  **Do this here:** disable or hide the generate-link control, because a manager can send a colleague a link today that dead-ends. Then decide whether `/accept-invitation` is hidden until Project 8 builds the endpoint. Note also that every link already generated is dead, and `workspace_invites` may hold pending rows that can never be accepted — check, and say so in the inventory.
 - **`file_comments` survives in the database** while the
   dead-surface inventory ruled the `files` subsystem
   deleted. Confirm it goes with the rest, and that

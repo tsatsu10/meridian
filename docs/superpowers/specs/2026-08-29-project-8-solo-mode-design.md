@@ -141,6 +141,21 @@ and it is broken in the direction this program cares
 about most: **a finished-looking screen in front of an
 endpoint that is not there.**
 
+**And there is a third break, in the one piece that
+works.** `POST /workspace/invites/generate-link` is
+live, reachable from `settings/team-management.tsx`,
+writes a real `workspace_invites` row, and returns
+`${frontendBaseUrl}/invite/${token}` — but **the web
+has no `/invite/:token` route**, and the screen that
+does exist reads its token from a **query parameter**.
+So the link is wrong against the wrong screen in front
+of a missing endpoint, three ways out of three.
+
+`workspace_invites` is empty today, so nothing is owed
+to a real person yet — but the button that mints dead
+links is live, and **Project 0 disables it now** rather
+than waiting for this project.
+
 **What that means for this project.** Building the
 accept path is **in scope here**, not assumed. It is
 the load-bearing step of the entire solo→team
