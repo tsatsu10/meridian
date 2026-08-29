@@ -199,6 +199,30 @@ The spec's §4 is the starting position, not the answer. Overturn it where the d
 - **`project_notes` + `note_comments`** (0 rows) — decide **against the Project 4 design**, not in isolation. Two comment systems in one product is how this codebase got its duplicate tables.
 - **Calendar** (0 events) — tasks already carry dates and every customer owns Google Calendar. High cost, unproven need.
 
+- [ ] **Step 2b: Record findings referred here by other projects**
+
+Other projects hand this inventory weaknesses they found
+but deliberately did not widen their own scope to fix.
+Record each with its location and a decision — they are
+findings, not chores, and an inventory that quietly drops
+them is the same failure as one that never enumerated.
+
+Currently referred here:
+
+- **`__root.tsx:23` — the auth guard is a substring
+  match.** `location.pathname.includes("auth")` exempts
+  any path containing "auth" *anywhere*, not a prefix —
+  so a route like `/dashboard/authors` escapes the
+  redirect. Found while writing Project 12, which needs
+  its own explicit exemption for `/p/*` and correctly
+  did not widen into this. Decide: tighten to a prefix
+  match, or replace with an explicit public-path list
+  mirroring the API's `isPublicUserRoute`.
+- **`__root.tsx:32` — dead statement.**
+  `void location.pathname.includes("dashboard");`
+  computes a value and discards it. Harmless, and a
+  sign the guard has been edited without being reread.
+
 - [ ] **Step 3: Check every decision against a named phase**
 
 A `cut` with no phase is an opinion. Either name the project that does it or change the decision to `defer`.

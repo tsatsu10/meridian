@@ -321,7 +321,22 @@ of every competitor bundles them.
 
 **Not in scope:** a CRM pipeline with stages, lead capture and
 forecasting. Proposals without a CRM are useful; a CRM without
-proposals is not.
+proposals is not. Also out: third-party e-signature
+integration, identity verification, proposal templates,
+and payment on acceptance.
+
+**Two gates currently refuse the prospect**, and both are
+this project's to open — deliberately, explicitly, and
+nowhere else:
+
+- the API applies auth globally with an allowlist of
+  public paths, which `/api/p/*` joins beside password
+  recovery;
+- the web router redirects any unauthenticated visitor to
+  sign-in unless the path contains `"auth"`, so `/p/*`
+  needs its own exemption or the page never renders.
+
+Full design: `2026-08-29-project-12-proposals-contracts-design.md`.
 
 ### Project 13 — Accounts, subscriptions & seats
 
@@ -401,6 +416,10 @@ with four amendments from the dead-surface inventory:
 | D15a | **Supersedes D15** — isolation must cover non-route paths, and RLS is back on the table | The guard as written enumerates the *route table*. Meridian already has exports, a notification queue, a digest generator and monitoring services that are not routes. The literature names exactly these — background jobs, scheduled tasks, queues, exports — as where tenant context silently disappears, and recommends `tenant_id` everywhere plus RLS from day one. A leak in SaaS is a breach notification, not a bug |
 | D20 | **Workspace is the tenant; no `accounts` layer above it** | Every decision already assumes it (D12's sequence is "per workspace = one legal entity", D19's timezone likewise); the audience is one business; an extra scope level in a codebase with four documented scoping failures is the opposite of what D15 exists to fix. **The decision most worth challenging** — adding the layer later touches every FK and every scope |
 | D21 | **Realization rate is a first-class metric (Project 6)** | Utilization (billable ÷ available) and margin do not catch it. High utilization with poor realization still produces cash-flow failure, and realization is what reveals what D13's rounding and write-offs actually cost |
+| D22 | **A proposal *is* the agreement; no separate contract object** | For this audience accepting a proposal is signing the contract. Splitting them duplicates lines, signature and audit for no gain. An MSA/SOW hierarchy is agency-enterprise shape and can arrive later as a parent link |
+| D23 | **Accepted terms are copied onto the engagement, never referenced** | A proposal records what was agreed on a date. If the engagement's rate changes in March, the proposal must still show what the client signed — the same principle as stamping rates onto time entries (D6) |
+| D24 | **Simple electronic signature, evidenced by an audit trail and a content hash** | Enforceability rests on consent, intent, attribution, retention and accuracy; eIDAS additionally requires the signature be linked to the signer *and the data*. Hashing what was sent is what makes it provable *what* was signed. Identity verification (SMS, ID documents, qualified certificates) is explicitly out of scope, and the product must not claim more |
+| D25 | **The proposal link is the program's only unauthenticated route** | A prospect has no account, so there is no alternative. It is therefore constrained hard (§Project 12): high-entropy, hash-stored, expiring with `valid_until`, revocable, single-purpose, rate-limited by IP, `no-store`, and indistinguishable from a missing token. Every other feature that wants a public link is refused |
 
 ## 8. Open questions
 
