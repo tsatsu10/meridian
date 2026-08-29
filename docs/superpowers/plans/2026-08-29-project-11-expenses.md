@@ -21,7 +21,9 @@
 - **Nothing converts a currency.** An expense is recorded in the client's currency (D8). `original_amount` / `original_currency` are a printed note, never computed from.
 - **An expense cannot be billed twice.** Issuing stamps it in the same transaction as the lines, and inside that transaction **every write goes through `tx`, never `getDatabase()`**.
 - **A non-billable expense still reaches margin.** An absorbed cost is exactly what margin exists to reveal.
-- **Reuse Project 5's approval setting.** Do not add a second switch — two independent approval toggles is how a workspace ends up half-governed.
+- **Reuse Project 5's approval setting.** Do not add a second switch — two independent approval toggles is how a workspace ends up half-governed. **This means changing Project 5**, in two places, and neither is optional:
+  - `assertEditable(entry: TimeEntry)` is typed to a time entry. Widen it to `assertEditable(row: { approvalState: string })` — an expense is not a `TimeEntry` and must not be cast into one.
+  - `submitWeek` stamps entries in the window and **knows nothing about expenses**. It must stamp expenses by `incurred_on` in the same window, in the same transaction. Otherwise a workspace requiring approval approves its hours and bills its costs unreviewed — which is worse than not having the setting.
 - **Schema changes: explicit idempotent DDL**, applied with `npm run db:migrate:manual`. Not `db:push`.
 - **A skipped integration test is a failed one.** Gate with the `connect()` helper from `middlewares/__tests__/custom-permission-override.integration.test.ts`.
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`. Web typecheck **must** be `npx tsc -p tsconfig.app.json --noEmit`.
@@ -172,8 +174,26 @@ CREATE INDEX IF NOT EXISTS idx_expenses_incurred   ON expenses (workspace_id, in
 -- The receipt. attachments already carries task_id,
 -- comment_id, project_id and workspace_id, and has a
 -- working upload path.
+--
+-- A receipt is what makes a rebilled cost defensible
+-- to the client who asks and to a tax audit later.
+-- Missing one is warned about loudly and never
+-- refused: refusing would push the expense out of
+-- the system entirely, which is worse.
 ALTER TABLE attachments
   ADD COLUMN IF NOT EXISTS expense_id text REFERENCES expenses(id) ON DELETE CASCADE;
+
+-- Default markup, on the ENGAGEMENT. A markup may
+-- only be charged where the contract says so;
+-- otherwise expenses are rebilled at cost. The
+-- engagement is where contract terms live (Project 1),
+-- and one client can hold two engagements on
+-- different terms.
+--
+-- NULL means no markup: the safe reading of a
+-- contract that is silent.
+ALTER TABLE engagements
+  ADD COLUMN IF NOT EXISTS default_markup_basis_points integer;
 
 CREATE INDEX IF NOT EXISTS idx_attachments_expense ON attachments (expense_id);
 ```
@@ -212,8 +232,27 @@ it("is a convenience, not a stored relationship", async () => {
   // default markup must not move a past expense -
   // the same rule as stamped rates (D6).
   const e = await createExpense({ costAmount: 50000, markupBasisPoints: 1500 });
-  await setWorkspaceDefaultMarkup(3000);
+  await setEngagementDefaultMarkup(engagementId, 3000);
   expect((await getExpense(e.id)).chargeAmount).toBe(57500);
+});
+
+it("takes its default markup from the engagement", async () => {
+  // A markup may only be charged if the contract
+  // says so - otherwise expenses are rebilled at
+  // cost. The engagement IS the contract terms
+  // (Project 1), so that is where the default
+  // belongs, not on the workspace: one client can
+  // hold two engagements on different terms.
+  await setEngagementDefaultMarkup(engagementId, 500);
+  const e = await createExpense({ projectId, costAmount: 50000, isBillable: true });
+  expect(e.chargeAmount).toBe(52500);
+});
+
+it("defaults to no markup when the engagement says nothing", async () => {
+  // Billed at cost. The safe reading of a contract
+  // that is silent.
+  const e = await createExpense({ projectId: noMarkupProjectId, costAmount: 50000, isBillable: true });
+  expect(e.chargeAmount).toBe(50000);
 });
 
 it("lets the charge be set directly, overriding any markup", () => {

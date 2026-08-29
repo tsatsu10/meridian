@@ -6,7 +6,7 @@
 
 **Architecture:** The workspace is the tenant (D20), so a subscription attaches to it. Stripe holds the money; the local row is a cache of a Stripe fact, and where they disagree Stripe is right. A lapse degrades to read-only — never deletion, never a locked export — and a trial ends by the same path. Webhooks resolve their own tenant, because that is exactly where tenant context disappears.
 
-**Tech Stack:** Hono + Drizzle + PostgreSQL (API), React + TanStack Query (web), Stripe Checkout + webhooks, Vitest both sides.
+**Tech Stack:** Hono + Drizzle + PostgreSQL (API), React + TanStack Query (web), Stripe Checkout + webhooks, Vitest both sides. **`stripe` is not currently a dependency** — this project adds it.
 
 **Spec:** `docs/superpowers/specs/2026-08-29-project-13-billing-design.md`
 **Program:** `docs/superpowers/specs/2026-08-29-agency-program.md`
@@ -20,6 +20,9 @@
 - **A lapse is read-only, never destructive.** No deletion, no disabled export, no withheld invoice — while past due, not after a grace period. Holding someone's invoices over a failed card is not a thing this product does.
 - **Billing never changes a permission answer.** A past-due workspace refuses *writes*; it does not change who may see what. Asserted by test.
 - **Webhooks: verify the signature, resolve the tenant from the event, be idempotent.** Stripe retries, and a double-applied downgrade is a customer locked out by a duplicate.
+- **Events arrive out of order.** Order by the event's `created`, and **ignore one older than the state already applied**. A `subscription.updated` (active) delivered after a `.deleted` would otherwise resurrect a cancelled subscription — and the retry that causes it is normal, not exceptional.
+- **Event-id idempotency does not deduplicate across event *types*.** `checkout.session.completed` and `invoice.paid` are genuinely different events that can describe the same outcome; the event-id table stops a *replay*, not a *double-apply from two sources*. State transitions must be written so applying both is harmless.
+- **Answer fast.** A slow response reads to Stripe as a failure and turns one event into a pile of retries. Write the state change synchronously, hand anything slow (email, reconciliation) to a background task, and return.
 - **Money is integer minor units.** Reuse `apps/api/src/lib/money.ts`.
 - **Schema changes: explicit idempotent DDL**, applied with `npm run db:migrate:manual`. Not `db:push`.
 - **A skipped integration test is a failed one.** Gate with the `connect()` helper from `middlewares/__tests__/custom-permission-override.integration.test.ts`.
@@ -39,7 +42,7 @@
 | `apps/api/src/billing/lib/entitlements.ts` | What a plan+status permits |
 | `apps/api/src/billing/webhook.ts` | Signature, tenant, idempotency |
 | `apps/api/src/billing/controllers/{checkout,portal,get-subscription}.ts` | Stripe handoff |
-| `apps/api/src/middlewares/require-writable.ts` | The read-only gate |
+| `apps/api/src/middlewares/require-writable.ts` | The read-only gate — mounted **once**, by method |
 | `apps/api/src/services/mail/*` | **The sender** (see Task 0) |
 
 **Modified**
@@ -195,6 +198,12 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   -- and for the gate. countSeats() is the truth.
   seats                integer NOT NULL DEFAULT 1,
 
+  -- The `created` of the newest Stripe event
+  -- applied to this row. Events arrive out of
+  -- order; an older one must be ignored rather
+  -- than resurrecting a cancelled subscription.
+  applied_event_created integer,
+
   updated_at           timestamptz NOT NULL DEFAULT now(),
   created_at           timestamptz NOT NULL DEFAULT now()
 );
@@ -225,6 +234,17 @@ CREATE TABLE IF NOT EXISTS billing_events (
 
 **Interfaces:**
 - Produces: `entitlements(subscription, seats): { writable: boolean; seatLimit: number | null; reason?: string }`
+
+> **Mounted once, on method, not per route.** The
+> lock in Project 5 is applied by every write path
+> calling a helper, which is the right shape for a
+> rule about *rows*. This is a rule about the
+> *workspace*, so it is one middleware on
+> `/api/*` that passes every `GET`/`HEAD` and
+> refuses the rest — otherwise "every write path"
+> becomes a list somebody eventually forgets to
+> join, which is this codebase's most repeated
+> failure.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -365,6 +385,46 @@ it("ignores an event for a customer we do not know", async () => {
   // over an account that is not ours.
   const res = await postSigned(eventFor("cus_stranger", "customer.subscription.updated"));
   expect(res.status).toBe(200);
+});
+
+it("ignores an event older than the state already applied", async () => {
+  // Events arrive OUT OF ORDER, and the retry
+  // that causes it is normal. Without this, a
+  // subscription.updated(active) delivered after a
+  // .deleted resurrects a cancelled subscription -
+  // and the customer is billed for a product they
+  // cancelled.
+  await postSigned(eventFor(stripeCustomerId, "customer.subscription.deleted", { created: 2000 }));
+  await postSigned(eventFor(stripeCustomerId, "customer.subscription.updated", { created: 1000, status: "active" }));
+
+  expect((await subscriptionFor(workspaceId)).status).toBe("canceled");
+});
+
+it("survives the same outcome arriving as two different events", async () => {
+  // The event-id table stops a REPLAY, not a
+  // double-apply from two sources.
+  // checkout.session.completed and invoice.paid
+  // are genuinely different events that can both
+  // describe a first payment.
+  await postSigned(eventFor(stripeCustomerId, "checkout.session.completed", { created: 1000 }));
+  await postSigned(eventFor(stripeCustomerId, "invoice.paid", { created: 1001 }));
+
+  const s = await subscriptionFor(workspaceId);
+  expect(s.status).toBe("active");
+  expect(await countSubscriptionRows(workspaceId)).toBe(1);
+});
+
+it("answers before doing anything slow", async () => {
+  // A slow response reads to Stripe as a failure
+  // and turns one event into a pile of retries.
+  const slowMail = vi.fn(() => new Promise((r) => setTimeout(r, 5000)));
+  const started = Date.now();
+  await postSigned(eventFor(stripeCustomerId, "invoice.payment_failed"));
+
+  expect(Date.now() - started).toBeLessThan(1000);
+  // The state landed synchronously; only the
+  // telling was deferred.
+  expect((await subscriptionFor(workspaceId)).status).toBe("past_due");
 });
 
 it("never deletes anything on cancellation", async () => {
