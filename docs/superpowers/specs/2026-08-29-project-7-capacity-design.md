@@ -124,12 +124,47 @@ screen exists to surface.
 grid with everyone greyed — their own row, and
 nothing suggesting there is more.
 
+## 6b. Unavailability — reversing a decline
+
+Project 5's §8 declined leave and absence, and an
+earlier draft of this spec declined it again by
+reference. **Both were wrong, and the second one
+corrupted this project's numbers.**
+
+Availability here is computed from a weekly working
+pattern. So **a person on two weeks' leave reads as
+eighty free hours**, and the capacity grid says yes
+to work nobody can do — which is the one thing this
+project exists to prevent.
+
+A declined feature that quietly breaks another
+feature is not out of scope. It is a bug with a
+justification.
+
+### What is in scope, and what is still not
+
+**In: unavailability.** A person is unavailable
+between two dates, with an optional note.
+`availability_exceptions`: person, from, to, reason.
+It subtracts from available time. That is all.
+
+**Still out: leave *management*.** Entitlements,
+accrual, balances, carry-over, approval workflows,
+public-holiday calendars, sick versus annual, and
+anything resembling HR. An agency of five does not
+need them, and every one is a policy question this
+product should not hold an opinion about.
+
+The distinction is deliberate: **this product needs
+to know somebody is away. It does not need to know
+why, or how many days they have left.**
+
 ## 7. Out of scope
 
-Leave and absence (a real thing, and Project 5's §8
-already declined it). Skills-based matching. Cost
-optimisation and auto-levelling. Hiring forecasts.
-Non-human resources.
+Leave *management* — entitlements, accrual, balances,
+approval, holiday calendars (§6b). Skills-based
+matching. Cost optimisation and auto-levelling.
+Hiring forecasts. Non-human resources.
 
 ## 8. Done means
 

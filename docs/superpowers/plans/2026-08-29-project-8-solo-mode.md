@@ -492,6 +492,93 @@ is every later argument about onboarding."
 
 ---
 
+### Task 5b: Templates that exist
+
+Project 0's inventory decided to **keep and promote**
+project templates, on the grounds that a website
+build is the same forty tasks every time. Task 5's
+onboarding depends on them to remove the blank
+canvas.
+
+**They are already fully built** — eight controllers,
+five components, a route — and hold **zero rows**.
+So this is not a feature to write. **It is content
+nobody has authored**, and a decision to keep
+something is not a plan to make it useful.
+
+**Files:**
+- Create: `apps/api/src/database/seeds/agency-templates.ts`
+- Test: `apps/api/src/templates/__tests__/starter-templates.integration.test.ts`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("ships a starter template per engagement type", async () => {
+  // The three shapes Project 1 models. An agency
+  // recognises its own work in one of them or the
+  // template picker is furniture.
+  const names = (await listStarterTemplates()).map((t) => t.name);
+  expect(names).toEqual(expect.arrayContaining([
+    expect.stringMatching(/website|build/i),      // fixed fee
+    expect.stringMatching(/retainer|monthly/i),   // retainer
+    expect.stringMatching(/discovery|sprint/i),   // T&M
+  ]));
+});
+
+it("gives every template real tasks, not placeholders", async () => {
+  for (const t of await listStarterTemplates()) {
+    expect(t.tasks.length).toBeGreaterThanOrEqual(6);
+    for (const task of t.tasks) {
+      expect(task.title).not.toMatch(/task \d|lorem|example|TODO/i);
+    }
+  }
+});
+
+it("carries estimates, because capacity reads them", async () => {
+  // Project 7 uses task estimates as one of two
+  // sources of forward commitment. A template with
+  // none produces a project that is invisible to
+  // planning.
+  const t = await starterTemplate("website");
+  expect(t.tasks.every((x) => x.estimatedHours > 0)).toBe(true);
+});
+
+it("sets no rates and no client", async () => {
+  // A template is a shape of work. Money is the
+  // engagement's, and guessing it here would put a
+  // number on an invoice nobody chose.
+});
+
+it("is available to a brand-new workspace", async () => {
+  // Seeded per workspace or global-and-copied - but
+  // present on day one, because that is the day the
+  // blank canvas problem exists.
+  const ws = await bootstrapWorkspace({ userId, name: "Fresh" });
+  expect((await listTemplates(ws.id)).length).toBeGreaterThan(0);
+});
+```
+
+- [ ] **Step 2–4: Run, write the templates, commit**
+
+Write them as an agency would: **real task names, in
+order, with honest estimates.** A template whose tasks
+are "Task 1, Task 2" is worse than an empty project,
+because it teaches someone the product has nothing to
+say about their work.
+
+```bash
+git commit -m "feat: starter project templates
+
+Templates were fully built and held zero rows.
+Project 0 decided to keep them and Task 5's
+onboarding depends on them, but a decision to keep
+something is not a plan to make it useful. One per
+engagement type, with real task names and real
+estimates - capacity reads those."
+```
+
+---
+
 ### Task 6: Verify end to end
 
 - [ ] **Step 1: Run both suites**

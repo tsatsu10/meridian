@@ -486,6 +486,95 @@ it("renders no Math.random anywhere", () => {
 
 ---
 
+### Task 7b: Things about to become a problem
+
+The spec's §3.4 says budgets warn rather than block.
+This is where the warning lives — and it covers one
+more thing than budget.
+
+**An engagement has an `ends_on` and nothing watches
+it.** An agency working past the end of a signed
+engagement is doing unpaid work, and finds out at
+invoicing. That is precisely the silent money loss
+this program exists to stop.
+
+**Files:**
+- Create: `apps/api/src/analytics/lib/attention.ts`
+- Create: `apps/web/src/components/analytics/attention-list.tsx`
+- Test: `apps/api/src/analytics/lib/__tests__/attention.integration.test.ts`
+
+**Interfaces:**
+- Produces: `needsAttention(workspaceId): { kind: string; engagementId: string; detail: string }[]`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("flags an engagement past its end date with unbilled time on it", async () => {
+  // The expensive one. Work is still happening under
+  // an agreement that ended.
+  const rows = await needsAttention(workspaceId);
+  expect(rows).toContainEqual(expect.objectContaining({
+    kind: "engagement_ended", engagementId: endedId,
+  }));
+});
+
+it("flags one ending within the month", async () => {
+  // Renewal is a conversation that takes weeks. A
+  // warning on the day it expires is too late to be
+  // a warning.
+  expect(await kinds(workspaceId)).toContain("engagement_ending_soon");
+});
+
+it("does not flag an ended engagement with nothing unbilled", async () => {
+  // Finished and settled is not a problem.
+  expect(await kinds(workspaceId)).not.toContain("engagement_ended");
+});
+
+it("flags a retainer past its period budget", async () => { /* consumption > 1 */ });
+
+it("flags a fixed fee whose cost has passed its price", async () => {
+  // The moment a fixed-fee project starts losing
+  // money, expressed as the thing it is.
+  expect(await kinds(workspaceId)).toContain("fixed_fee_over_cost");
+});
+
+it("flags a billable project with no engagement", async () => {
+  // Project 1 made engagement_id nullable so internal
+  // work could exist, and named this as the cost:
+  // a client project left unattached is unbillable
+  // and nobody notices. This is where it is noticed.
+  expect(await kinds(workspaceId)).toContain("project_without_engagement");
+});
+
+it("says nothing when a figure is unavailable", async () => {
+  // No cost rates means no margin, which means no
+  // judgement - not a warning built on a null.
+  expect(await needsAttention(noRatesWorkspaceId)).toEqual([]);
+});
+
+it("blocks nothing", async () => {
+  // Warnings, always. Refusing to record work that
+  // happened produces false data.
+  await expect(logTime({ projectId: endedEngagementProject, durationSeconds: 3600 }))
+    .resolves.toBeDefined();
+});
+```
+
+- [ ] **Step 2–4: Run, implement, commit**
+
+```bash
+git commit -m "feat(api): things about to become a problem
+
+An engagement's ends_on was stored and never watched,
+so an agency working past a signed agreement found
+out at invoicing. Also catches the billable project
+with no engagement - the cost Project 1 named when
+it made engagement_id nullable, now actually
+noticed."
+```
+
+---
+
 ### Task 8: Verify end to end
 
 - [ ] **Step 1: Run both suites**

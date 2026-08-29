@@ -1013,6 +1013,122 @@ important thing on the one document a client reads."
 
 ---
 
+### Task 9c: What is outstanding
+
+`due_at` exists and **nothing looks at it.** Before
+this task, the only two mentions of "overdue" in the
+whole program are comments explaining why the column
+is there.
+
+This is not dunning — D2 declined that and still
+does. It is **a list**: who owes what, and how late.
+For an agency it is the most-opened finance screen
+there is, and without it an invoice passes its due
+date and nobody finds out.
+
+**Files:**
+- Create: `apps/api/src/invoices/controllers/get-outstanding.ts`
+- Create: `apps/web/src/components/invoices/outstanding-list.tsx`
+- Test: `apps/api/src/invoices/__tests__/outstanding.integration.test.ts`
+
+**Interfaces:**
+- Produces: `GET /api/invoices/outstanding` → `{ clientId, clientName, currency, total, paid, balance, daysOverdue }[]`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("lists issued invoices with a balance", async () => {
+  const rows = await getOutstanding({ workspaceId });
+  expect(rows.map((r) => r.invoiceId)).toContain(issuedId);
+});
+
+it("excludes drafts, paid and void", async () => {
+  // A draft is not owed. A void invoice is not owed.
+  const ids = (await getOutstanding({ workspaceId })).map((r) => r.invoiceId);
+  for (const id of [draftId, paidId, voidId]) expect(ids).not.toContain(id);
+});
+
+it("includes a partly paid invoice, at its balance", async () => {
+  // Project 14: settled is a sum. £400 outstanding on
+  // a £1,000 invoice is a £400 problem, not a £1,000
+  // one and not none.
+  const row = (await getOutstanding({ workspaceId })).find((r) => r.invoiceId === partlyPaidId);
+  expect(row.balance).toBe(40000);
+});
+
+it("counts days from the due date, not the issue date", async () => {
+  const row = (await getOutstanding({ workspaceId })).find((r) => r.invoiceId === lateId);
+  expect(row.daysOverdue).toBe(12);
+});
+
+it("reports not-yet-due as zero days, not negative", async () => {
+  // An invoice due next week is outstanding but not
+  // late, and a "-6 days overdue" is nonsense on a
+  // screen.
+  const row = (await getOutstanding({ workspaceId })).find((r) => r.invoiceId === futureId);
+  expect(row.daysOverdue).toBe(0);
+});
+
+it("groups by currency and never sums across them", async () => {
+  // D8: no conversion. A total mixing GHS and USD is
+  // a number that means nothing.
+  const rows = await getOutstanding({ workspaceId });
+  const totals = totalsByCurrency(rows);
+  expect(Object.keys(totals).sort()).toEqual(["GHS", "USD"]);
+});
+
+it("is scoped to the workspace", async () => { /* real Postgres */ });
+
+it("refuses the whole view to a client role", async () => {
+  // It is every other client's debt.
+  const res = await app.request("/api/invoices/outstanding", {}, clientSession);
+  expect([403, 404]).toContain(res.status);
+});
+```
+
+- [ ] **Step 2: Run and confirm failure (not skipped)**
+
+- [ ] **Step 3: Implement, and put it where it is seen**
+
+The list is its own view **and** a total on the
+invoices page. A number nobody navigates to is a
+number nobody reads.
+
+- [ ] **Step 4: Write the web test**
+
+```typescript
+it("shows separate totals per currency", () => {
+  render(<OutstandingList rows={mixed} />, { wrapper });
+  expect(screen.getByText(/₵12,400\.00/)).toBeInTheDocument();
+  expect(screen.getByText(/\$3,000\.00/)).toBeInTheDocument();
+  expect(screen.queryByText(/15,400/)).not.toBeInTheDocument();
+});
+
+it("distinguishes late from merely unpaid", () => {
+  render(<OutstandingList rows={[dueNextWeek, twelveDaysLate]} />, { wrapper });
+  expect(screen.getByText(/12 days late/i)).toBeInTheDocument();
+  expect(screen.getByText(/due in 6 days/i)).toBeInTheDocument();
+});
+
+it("says nothing is outstanding rather than showing an empty table", () => {
+  render(<OutstandingList rows={[]} />, { wrapper });
+  expect(screen.getByText(/everything is paid/i)).toBeInTheDocument();
+});
+```
+
+- [ ] **Step 5: Run and commit**
+
+```bash
+git commit -m "feat: what is outstanding
+
+due_at existed and nothing looked at it. Not dunning
+- a list. Grouped by currency and never summed
+across them, and 'late' is distinguished from
+'unpaid but not yet due'."
+```
+
+---
+
 ### Task 10: Verify end to end
 
 - [ ] **Step 1: Run both suites**
