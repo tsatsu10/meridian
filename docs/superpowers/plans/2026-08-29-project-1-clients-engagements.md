@@ -50,6 +50,7 @@ Every task's requirements implicitly include this section.
   are two expressions of one shape and `typecheck` will not catch a
   drift between them.
 - **Accessible by construction (D34).** Every interactive element is reachable and operable by keyboard, has an accessible name, and does not convey state by colour alone. WCAG 2.1 AA. We hold the microenterprise exemption to the European Accessibility Act *today* — this is architectural debt, not a legal task, and it is near-free per component and a rewrite in aggregate.
+- **A setting a user is meant to control ships with its control, in the same project.** A migration that adds a column nobody can set is an incomplete task, not a finished one — the column then defaults forever and the feature behind it is unreachable. If this project adds a workspace or client setting, it also adds the screen.
 - **Commit after every task.** Do not batch.
 
 ---
@@ -1593,6 +1594,77 @@ git commit -m "feat(web): engagement picker on the project form
 
 Starts unselected with an explicit 'Internal - no client'
 option: leaving a client project unbilled must be a choice."
+```
+
+---
+
+### Task 16b: The workspace timezone, on a screen
+
+Task 2 adds `workspaces.timezone` and **nothing lets
+anyone set it.** It would default to `UTC` forever —
+and D19 makes it decide which day an hour belongs to,
+when a billing period ends, and which year an invoice
+number takes. A Ghanaian agency silently on UTC is a
+whole class of wrong numbers with no visible cause.
+
+**Files:**
+- Modify: `apps/web/src/routes/dashboard/settings/workspace.tsx`
+- Modify: `apps/api/src/workspace/controllers/update-workspace.ts`
+- Test: `apps/web/src/routes/dashboard/settings/__tests__/workspace-timezone.test.tsx`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("shows the workspace's current timezone", () => {
+  render(<WorkspaceSettings />, { wrapper: withWorkspace({ timezone: "Africa/Accra" }) });
+  expect(screen.getByLabelText(/timezone/i)).toHaveValue("Africa/Accra");
+});
+
+it("says what the timezone decides", () => {
+  // Not a preference. It decides which day an hour
+  // lands on and when a month closes, and someone
+  // changing it should know that.
+  render(<WorkspaceSettings />, { wrapper });
+  expect(
+    screen.getByText(/decides which day time is logged against, and when billing periods end/i),
+  ).toBeInTheDocument();
+});
+
+it("offers real IANA zones, not an offset", () => {
+  // "+00:00" cannot survive a DST transition.
+  render(<WorkspaceSettings />, { wrapper });
+  expect(screen.getByRole("option", { name: /Africa\/Accra/ })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /^\+/ })).not.toBeInTheDocument();
+});
+
+it("warns that changing it moves existing entries between days", async () => {
+  // It does. Silently re-bucketing a month of
+  // someone's work is not acceptable without saying
+  // so first.
+  await userEvent.selectOptions(screen.getByLabelText(/timezone/i), "America/New_York");
+  expect(screen.getByText(/already-logged time may move/i)).toBeInTheDocument();
+});
+
+it("refuses the change to anyone but a workspace manager", () => { /* ... */ });
+```
+
+- [ ] **Step 2: Run and confirm failure**
+
+- [ ] **Step 3: Implement**
+
+Validate against `Intl.supportedValuesOf("timeZone")` — an
+invalid zone would make every day boundary throw at read
+time, far from the settings page that caused it.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git commit -m "feat(web): set the workspace timezone
+
+Task 2 added the column and nothing could set it, so
+it would have defaulted to UTC forever - while
+deciding which day an hour lands on, when a billing
+period ends, and which year an invoice number takes."
 ```
 
 ---

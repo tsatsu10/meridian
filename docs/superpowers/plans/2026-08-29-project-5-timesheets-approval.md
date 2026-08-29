@@ -25,6 +25,7 @@
 - **Web tests mock fetch the repo's way:** `global.fetch = vi.fn()`. Every web `fetch` passes `credentials: "include"`.
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`. Web typecheck **must** be `npx tsc -p tsconfig.app.json --noEmit`.
 - **Accessible by construction (D34).** Every interactive element is reachable and operable by keyboard, has an accessible name, and does not convey state by colour alone. WCAG 2.1 AA. We hold the microenterprise exemption to the European Accessibility Act *today* — this is architectural debt, not a legal task, and it is near-free per component and a rewrite in aggregate.
+- **A setting a user is meant to control ships with its control, in the same project.** A migration that adds a column nobody can set is an incomplete task, not a finished one — the column then defaults forever and the feature behind it is unreachable. If this project adds a workspace or client setting, it also adds the screen.
 - **Commit after every task.**
 
 ---
@@ -429,6 +430,74 @@ it("hides the whole feature when the workspace does not require approval", () =>
 - [ ] **Step 2–4: Run, implement, commit**
 
 The nav item declares `permissions` and is absent when the setting is off — an entry that leads to a workflow the workspace does not use is clutter, not a feature.
+
+---
+
+### Task 6b: The switch that turns this on
+
+Task 1 adds `workspaces.requires_time_approval` and
+**nothing sets it.** Every other task in this plan
+builds a workflow behind a flag that would stay
+`false` forever — the entire project, unreachable.
+
+**Files:**
+- Modify: `apps/web/src/routes/dashboard/settings/workspace.tsx`
+- Test: `apps/web/src/routes/dashboard/settings/__tests__/approval-setting.test.tsx`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("is off by default and says what turning it on does", () => {
+  render(<WorkspaceSettings />, { wrapper });
+  expect(screen.getByRole("switch", { name: /require time approval/i })).not.toBeChecked();
+  expect(screen.getByText(/only approved time can be invoiced/i)).toBeInTheDocument();
+});
+
+it("warns that existing time becomes unbillable until approved", async () => {
+  // The spec's §10 risk, made visible at the moment
+  // it is caused. Turning this on quietly strands a
+  // month of unbilled work.
+  render(<WorkspaceSettings />, { wrapper: withUnapprovedTime(142) });
+  await userEvent.click(screen.getByRole("switch", { name: /require time approval/i }));
+
+  expect(screen.getByText(/142 hours of logged time will need approving before it can be invoiced/i))
+    .toBeInTheDocument();
+});
+
+it("offers to approve what has already been invoiced", async () => {
+  // Time already on an issued invoice was implicitly
+  // accepted. Making someone re-approve it is busywork
+  // over a decision already taken.
+  await userEvent.click(screen.getByRole("switch", { name: /require time approval/i }));
+  expect(screen.getByRole("checkbox", { name: /already invoiced/i })).toBeChecked();
+});
+
+it("says a one-person workspace cannot use it", () => {
+  // Nobody approves their own time (§6), so with one
+  // person the setting approves nothing. The product
+  // should say so rather than let them switch it on
+  // and find out.
+  render(<WorkspaceSettings />, { wrapper: withStaffCount(1) });
+  expect(screen.getByText(/needs a second person to approve/i)).toBeInTheDocument();
+  expect(screen.getByRole("switch", { name: /require time approval/i })).toBeDisabled();
+});
+
+it("is absent in solo mode", () => { /* Project 8's resolver */ });
+
+it("refuses the change to anyone but a workspace manager", () => { /* ... */ });
+```
+
+- [ ] **Step 2–4: Run, implement, commit**
+
+```bash
+git commit -m "feat(web): the time-approval switch
+
+Task 1 added the flag and nothing set it, so the
+entire workflow this plan builds would have been
+unreachable. Turning it on says how much logged
+time it strands, and offers to approve what is
+already invoiced."
+```
 
 ---
 

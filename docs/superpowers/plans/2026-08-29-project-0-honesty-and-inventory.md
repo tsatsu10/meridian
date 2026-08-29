@@ -25,6 +25,7 @@
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`.
 - **Typecheck:** API `npm run typecheck`; web **must** use `npx tsc -p tsconfig.app.json --noEmit`.
 - **Accessible by construction (D34).** Every interactive element is reachable and operable by keyboard, has an accessible name, and does not convey state by colour alone. WCAG 2.1 AA. We hold the microenterprise exemption to the European Accessibility Act *today* — this is architectural debt, not a legal task, and it is near-free per component and a rewrite in aggregate.
+- **A setting a user is meant to control ships with its control, in the same project.** A migration that adds a column nobody can set is an incomplete task, not a finished one — the column then defaults forever and the feature behind it is unreachable. If this project adds a workspace or client setting, it also adds the screen.
 - **Commit after every task.**
 
 ---
@@ -199,6 +200,41 @@ The spec's §4 is the starting position, not the answer. Overturn it where the d
 - **`teams` + `departments`** (13 and 7 rows) — `department-head` has already been cut from the role model, so `departments` now serves a role that does not exist. Collapse into one concept or cut.
 - **`project_notes` + `note_comments`** (0 rows) — decide **against the Project 4 design**, not in isolation. Two comment systems in one product is how this codebase got its duplicate tables.
 - **Calendar** (0 events) — tasks already carry dates and every customer owns Google Calendar. High cost, unproven need.
+
+- [ ] **Step 2a: Settle the settings area as a whole**
+
+**Nineteen of the fifty-seven routes are under
+`/dashboard/settings`**, and no project in the program
+owns them. They are easy to skip in a route-by-route
+pass precisely because each looks minor.
+
+Decide them **as a group**, because the question is not
+"keep Appearance?" but *what does this product's
+settings area consist of*:
+
+`api`, `appearance`, `audit-logs`, `calendar`,
+`data-management`, `email`, `filters`, `notifications`,
+`profile`, `roles-unified`, `security`, `shortcuts`,
+`team-management`, `workspace`.
+
+Three are already implicated by decisions made
+elsewhere and are **not** open questions here:
+
+| Page | Already decided |
+|---|---|
+| `workspace` | **Grows.** Timezone (P1 T16b), seller identity (P3 T9b), approval switch (P5 T6b) all land here |
+| `roles-unified` | Reflects the five-role set (Task 5) |
+| `security` | Dead-surface inventory §H.2: drop the metrics layer, keep `audit_log` — repoint or unmount in the same commit |
+
+And one carries a specific warning: **`data-management`
+is reported to be entirely broken, with six operations
+that fake success.** A stub that returns 200 and does
+nothing is the worst thing in this codebase's whole
+catalogue — worse than a fabricated number, because a
+person believes their data was exported or backed up.
+**Verify it, and if true, make it return 501 in this
+project rather than waiting for a phase to own it.**
+That is rule 5.
 
 - [ ] **Step 2b: Record findings referred here by other projects**
 

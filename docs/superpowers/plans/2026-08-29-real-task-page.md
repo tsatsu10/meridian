@@ -48,6 +48,7 @@ Every task's requirements implicitly include this section.
   role rows). Stop, show the exact SQL and the `pg_dump` output, and wait for
   a yes. Do not infer approval from approval of the surrounding task.
 - **Accessible by construction (D34).** Every interactive element is reachable and operable by keyboard, has an accessible name, and does not convey state by colour alone. WCAG 2.1 AA. We hold the microenterprise exemption to the European Accessibility Act *today* — this is architectural debt, not a legal task, and it is near-free per component and a rewrite in aggregate.
+- **A setting a user is meant to control ships with its control, in the same project.** A migration that adds a column nobody can set is an incomplete task, not a finished one — the column then defaults forever and the feature behind it is unreachable. If this project adds a workspace or client setting, it also adds the screen.
 - **Commit after every task.** Do not batch.
 
 ---

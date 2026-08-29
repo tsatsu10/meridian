@@ -27,6 +27,7 @@
 - **Web tests mock fetch the repo's way:** `global.fetch = vi.fn()`. No MSW. Every web `fetch` passes `credentials: "include"`.
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`. Web typecheck **must** be `npx tsc -p tsconfig.app.json --noEmit`.
 - **Accessible by construction (D34).** Every interactive element is reachable and operable by keyboard, has an accessible name, and does not convey state by colour alone. WCAG 2.1 AA. We hold the microenterprise exemption to the European Accessibility Act *today* — this is architectural debt, not a legal task, and it is near-free per component and a rewrite in aggregate.
+- **A setting a user is meant to control ships with its control, in the same project.** A migration that adds a column nobody can set is an incomplete task, not a finished one — the column then defaults forever and the feature behind it is unreachable. If this project adds a workspace or client setting, it also adds the screen.
 - **Commit after every task.**
 
 ---
@@ -942,6 +943,73 @@ it("quotes CSV fields containing commas and quotes", async () => {
 - [ ] **Step 2–4: Run, implement, commit**
 
 Nav item declares `permissions: ["canViewClients"]` so it is absent for external roles.
+
+---
+
+### Task 9b: Seller identity, on a screen
+
+Task 1 adds `workspaces.legal_name`, `billing_address`
+and `tax_reference` — for EN 16931 and Ghana's E-VAT,
+both of which require the seller's identity — and
+**nothing lets anyone fill them in.**
+
+The result would be a printable invoice whose supplier
+block is empty: the most important thing on the page,
+blank, on the one document that reaches the client.
+
+**Files:**
+- Modify: `apps/web/src/routes/dashboard/settings/workspace.tsx`
+- Test: `apps/web/src/routes/dashboard/settings/__tests__/invoice-identity.test.tsx`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("collects legal name, address and tax reference", () => {
+  render(<WorkspaceSettings />, { wrapper });
+  expect(screen.getByLabelText(/legal name/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/billing address/i)).toBeInTheDocument();
+  expect(screen.getByLabelText(/tax|vat number/i)).toBeInTheDocument();
+});
+
+it("says these appear on every invoice", () => {
+  // People fill in a settings field more carefully
+  // when they know a client will read it.
+  render(<WorkspaceSettings />, { wrapper });
+  expect(screen.getByText(/shown on every invoice you issue/i)).toBeInTheDocument();
+});
+
+it("warns before issuing when they are blank", async () => {
+  // Warn, never block: someone invoicing at 6pm on a
+  // Friday should not be stopped by a settings page.
+  render(<InvoiceBuilder draft={draft} />, { wrapper: withWorkspace({ legalName: null }) });
+  expect(screen.getByText(/your business details are missing/i)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /issue/i })).toBeEnabled();
+});
+
+it("prints them on the document", () => {
+  render(<InvoiceDocument invoice={issued} workspace={{ legalName: "Meridian Ltd", taxReference: "GHA-123" }} />, { wrapper });
+  expect(screen.getByText("Meridian Ltd")).toBeInTheDocument();
+  expect(screen.getByText(/GHA-123/)).toBeInTheDocument();
+});
+
+it("falls back to the workspace name when no legal name is set", () => {
+  // Better than blank, and honest - it is what the
+  // workspace is called.
+  render(<InvoiceDocument invoice={issued} workspace={{ name: "Meridian", legalName: null }} />, { wrapper });
+  expect(screen.getByText("Meridian")).toBeInTheDocument();
+});
+```
+
+- [ ] **Step 2–4: Run, implement, commit**
+
+```bash
+git commit -m "feat(web): seller identity on the invoice
+
+Task 1 added the columns for EN 16931 and Ghana
+E-VAT and nothing could fill them, so every invoice
+would have printed a blank supplier block - the most
+important thing on the one document a client reads."
+```
 
 ---
 
