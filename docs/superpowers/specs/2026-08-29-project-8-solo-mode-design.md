@@ -122,6 +122,49 @@ counting what you are missing, no locked panels.
 The product is complete for one person, because
 it is.
 
+## 6b. Activation — the thing this project is actually for (D35)
+
+**75% of users abandon in the first week if they
+struggle to start**, and the single action correlating
+most with retention is the *activation event*. For a
+project-management tool it is a chain rather than a
+moment, which is why "sign up and see a dashboard" is
+not it.
+
+**Meridian's activation event: a client, a project,
+and one tracked hour.**
+
+That is the smallest path producing something only
+this product gives you — a record of billable work
+against a named client. Anything shorter is setup;
+anything longer is a tour.
+
+**Target: under fifteen minutes, unassisted.** The
+guidance is five to fifteen; past thirty, people
+leave.
+
+### What that means for the first screen
+
+- **Ask for a client, then a project, then start a
+  timer** — in that order, each one screen, none
+  skippable-but-mandatory.
+- **Templates remove the blank canvas.** Project 0's
+  inventory argued for keeping project templates on
+  agency grounds (a website build is the same forty
+  tasks); the onboarding literature argues the same
+  from the other end. **They meet here** — the second
+  screen offers a template instead of an empty form.
+- **No product tour, no checklist widget, no modal
+  carousel.** The chain *is* the onboarding.
+
+### And measure it
+
+Instrument the three steps and the time between
+signup and the first tracked hour. **Day-7 retention
+above 40% is the benchmark.** Without the
+instrumentation this is an opinion, and every
+later argument about onboarding will be one too.
+
 ## 7. Where this must not go
 
 **Not a separate pricing tier's feature set.**

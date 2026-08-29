@@ -151,6 +151,30 @@ Eleven projects. Each produces working, shippable software.
 | 12 | **Proposals & contracts** | **Quote → accept → engagement, with e-sign** | both |
 | 13 | **Accounts, subscriptions & seats** | Meridian's own SaaS billing | **deferred (D31)** |
 | 14 | **Invoice payments** | A client pays, and the invoice knows | both |
+| 15 | **Import** | Bringing two years of somebody else's data in | both |
+
+### Named but unscheduled
+
+**Project 15 — Import.** Deferred through this whole
+program as "post-launch", and that is probably wrong.
+The average freelancer has **2,000+ time entries after
+two years**, and manual re-entry is 40+ hours — so
+migration is not a nice-to-have, it is *the* switching
+barrier standing between a prospect and adoption.
+Toggl and Harvest both ship importers because of this.
+Sized as a real project (mapping, validation, dry-run,
+rollback) rather than a weekend of CSV parsing.
+
+**Mobile and offline time capture — an open question,
+not a project.** Both a mobile app and a web app are now
+the baseline expectation in this category, with offline
+capture "increasingly non-negotiable". Meridian's timer
+(Project 2) is web-only and online-only. That is a real
+competitive weakness for the core use case — a
+freelancer tracking time away from a desk — and the
+answer is a platform decision (PWA with a local queue,
+versus native) that this program has not made. **Naming
+it beats discovering it in a sales call.**
 
 **Build order:** 0, 1, 2, **12**, 3, **14**, 4, 5, 6, 7, 8, 9, 10, 11.
 
@@ -407,6 +431,8 @@ with four amendments from the dead-surface inventory:
 |---|---|---|
 | D1 | **Both freelancers and agencies are customers** | The freelancer product is a strict subset; Projects 1–3 serve it completely with no duplicated work |
 | D2 | **Track and export, not native invoicing** — ~~no payment reconciliation~~ **superseded in part by D30** | Tax, reconciliation and dunning are a regulated pit with no end; agencies already own accounting software. **Revised 2026-08-29:** the "no payments" half was reasoned from a Western market where an invoice is emailed and paid by bank transfer weeks later. Where a client pays by mobile money against a payment request, collection is a webhook away and refusing it removes the product's most useful daily moment. Tax and dunning stay out; **payments come in (D30)** |
+| D34 | **Build to WCAG 2.1 AA from the start, though we are currently exempt** | The European Accessibility Act has been enforceable since June 2025 and covers B2B SaaS reachable by EU users regardless of where the company sits. **Meridian qualifies for the microenterprise exemption today** (under 10 people and under €2M), so this is not a legal blocker — it is architectural debt. Accessibility built into a component costs almost nothing; retrofitted across a finished product it is a rewrite of every component, and the exemption disappears exactly when a rewrite is least affordable |
+| D35 | **Name the activation event and instrument it** | 75% of users abandon in the first week if they struggle to start, and the single action correlating most with retention is the *activation event*. For a PM tool that is a chain, not a moment. **Meridian's is: a client, a project, and one tracked hour** — the smallest path that produces something only this product gives you. Project 8 owns getting someone there; nothing else in the program measured it at all |
 | D30 | **One rail-agnostic payment object on the invoice; MoMo is its first provider** | Not a MoMo feature. Payment records, partial and over payment, pending/failed/expired, idempotent webhooks, poll-on-read fallback — with card and USD able to plug into the same object without a rewrite, because a Ghanaian agency invoicing a foreign client **bills in USD and cannot pay by MoMo**. "Pay with MoMo" shows only on GHS invoices. Which provider ships first is a question for real users, not for this document |
 | D31 | **Meridian's own billing leaves the critical path** | The first ten customers are invoiced by hand and pay by transfer or MoMo. Stripe does not support Ghana as a merchant country, so Project 13 as written is unbuildable for a Ghana-registered entity — and this defers that question **indefinitely** rather than answering it. Project 13 stays written and unscheduled |
 | D32 | **Localise defaults and tax rules, never the data model** | Currency per client, money in integer minor units, never a bare numeric — already D8 and D14, and they hold. No cedi hardcoded anywhere. The trap being avoided is two compliance regimes at zero customers, which lands hardest on the invoicing engine, the one thing not yet built |
