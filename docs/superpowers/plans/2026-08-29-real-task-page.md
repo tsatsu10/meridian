@@ -49,7 +49,6 @@ Every task's requirements implicitly include this section.
 |---|---|
 | `apps/api/src/database/__tests__/schema-uniqueness.test.ts` | Guard: no two `pgTable` calls share a name |
 | `apps/api/drizzle/manual/0003_drop_team_awareness_tables.sql` | Drops `mood_*`, `user_skills` |
-| `apps/api/drizzle/manual/0004_task_comments.sql` | Indexes not expressible via push |
 | `apps/api/src/task-comments/index.ts` | Router: routes, validation, permission gates |
 | `apps/api/src/task-comments/lib/visibility.ts` | **The choke point.** Resolves readable visibilities |
 | `apps/api/src/task-comments/lib/mentions.ts` | Server-side `@mention` parsing |
@@ -364,7 +363,9 @@ user_status tables are kept - working modules use their schema.ts definitions."
 
 **Files:**
 - Modify: `apps/api/src/database/schema.ts`
-- Create: `apps/api/drizzle/manual/0004_task_comments.sql`
+
+> No manual migration is needed: the indexes are declared in the `pgTable`
+> callbacks and `db:push` creates them.
 
 **Interfaces:**
 - Produces: `taskCommentTable`, `taskCommentMentionTable`, `taskWatcherTable` exported from `database/schema`, plus types `TaskComment`, `NewTaskComment`
@@ -1305,7 +1306,8 @@ it("records mentions that are valid", async () => {
 
 - [ ] **Step 6: Implement resolution and wire it in**
 
-In `mentions.ts` add `resolveMentions`: look each handle up against the project's workspace members, compute each candidate's role via `resolveCallerRole`, and partition on `readableVisibilities(theirRole).includes(visibility)` into `userIds` and `rejected`.
+In `mentions.ts` add `resolveMentions`. **A handle is the lowercased local part of a member's email** (`ama.mensah@agency.com` → `ama.mensah`). Look each handle up against the project's workspace members;
+**if a handle matches more than one member, treat it as rejected** with a message naming the ambiguity — never guess between two people on a client-boundary feature. Then compute each candidate's role via `resolveCallerRole`, and partition on `readableVisibilities(theirRole).includes(visibility)` into `userIds` and `rejected`.
 
 In `create-comment.ts`, after computing `visibility` and before the insert:
 
@@ -1694,6 +1696,10 @@ Run: `cd apps/api && npx vitest run src/task-comments/__tests__/comment-activity
 
 - [ ] **Step 3: Implement**
 
+`workspaceId` and `taskTitle` are not in scope in the controller — resolve them
+first with the same lookup `create-task.ts:124` already performs (select the
+task's `title` and its project's `workspaceId`).
+
 Add an optional `isPublic` parameter to `logTaskActivity` and pass it through to `logActivity` (which already accepts it). In `create-comment.ts`:
 
 ```typescript
@@ -1812,7 +1818,8 @@ The engineering risk in Phase C was data leakage. **The risk in Phase D is a hum
 
 ```typescript
 it("polls every 15 seconds while mounted", async () => {
-  vi.useFakeTimers();
+  // shouldAdvanceTime is required: waitFor with plain fake timers hangs.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const spy = vi.spyOn(global, "fetch");
   renderHook(() => useGetTaskComments("task-1"), { wrapper });
 
@@ -2074,6 +2081,8 @@ alone. Removes the orphaned test for a comment component that never existed."
 - Consumes: `VisibilityControl` (Task 18), `useCreateComment` (Task 16)
 - Produces: `<CommentComposer taskId={...} projectMembers={...} />`
 
+> **`projectMembers` shape:** `{ id: string; name: string; email: string; role: UserRole }[]`. The `role` is required — Task 20's autocomplete filters on it. Source it from the existing workspace-members hook under `hooks/queries/workspace-user/`; if none exposes the role, add a fetcher for it in Task 16 rather than inferring the role client-side.
+
 - [ ] **Step 1: Write the failing test**
 
 ```typescript
@@ -2236,6 +2245,8 @@ rather than rejected."
 **Interfaces:**
 - Consumes: `useGetTaskComments` (16), `CommentItem` (17), `CommentComposer` (19)
 - Produces: `<CommentThread taskId={...} projectId={...} canComment={...} />`
+
+> **`canComment`** comes from the web permissions hook (`lib/permissions/hooks.ts`) keyed on **`canCreateComments`** — the same key the server gates on in Task 9. The regenerated backend mirror from Task 6 is what keeps the two in agreement.
 
 Every state this replaces currently lies. The replacements must not.
 
