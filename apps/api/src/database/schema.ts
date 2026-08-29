@@ -147,6 +147,11 @@ export const workspaces = pgTable("workspaces", {
   logo: text("logo"),
   settings: jsonb("settings").default({}),
   isActive: boolean("is_active").default(true),
+  // D19: one timezone per workspace decides day boundaries and
+  // billing-period ends for everyone in it. Without it, "March"
+  // is undefined and an hour logged at 00:30 UTC belongs to no
+  // particular day.
+  timezone: text("timezone").notNull().default("UTC"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -362,6 +367,145 @@ export const tasks = pgTable(
     ),
   }),
 );
+
+/**
+ * A client is a COMPANY you invoice. The person you email is a
+ * `client_contacts` row, and the RBAC `client` role is a third,
+ * separate thing — see the Project 1 design spec, section 2.
+ *
+ * Archived, never deleted: invoices reference clients permanently.
+ */
+export const clients = pgTable(
+  "clients",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    legalName: text("legal_name"),
+    // ISO-4217. Per client, deliberately: reports are scoped to one
+    // currency and never converted (D8). Frozen once an invoice exists.
+    currency: text("currency").notNull().default("USD"),
+    billingEmail: text("billing_email"),
+    billingAddress: text("billing_address"),
+    taxReference: text("tax_reference"),
+    notes: text("notes"),
+    isArchived: boolean("is_archived").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => ({
+    // Two clients with the same name in one workspace is always a
+    // mistake. lower() so "Acme" and "ACME" collide.
+    nameUnique: uniqueIndex("uniq_client_workspace_name").on(
+      table.workspaceId,
+      sql`lower(${table.name})`,
+    ),
+    workspaceIdx: index("idx_clients_workspace").on(table.workspaceId),
+  }),
+);
+
+export const clientContacts = pgTable(
+  "client_contacts",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    roleTitle: text("role_title"),
+    phone: text("phone"),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    // Bridges a contact to a login carrying the `client` role.
+    // Unused until Project 9; nullable forever.
+    userId: text("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    clientIdx: index("idx_client_contacts_client").on(table.clientId),
+    // Partial unique: at most one primary per client, unlimited others.
+    onePrimary: uniqueIndex("uniq_client_primary_contact")
+      .on(table.clientId)
+      .where(sql`${table.isPrimary}`),
+  }),
+);
+
+/**
+ * The commercial container. Rate, budget and terms live here rather
+ * than on the project (a retainer covering four projects has one
+ * budget) or on the client (one client can hold two differently
+ * priced engagements).
+ */
+export const engagements = pgTable(
+  "engagements",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // 'retainer' | 'fixed_fee' | 'time_and_materials'
+    type: text("type").notNull(),
+    // 'draft' | 'active' | 'paused' | 'closed'
+    status: text("status").notNull().default("draft"),
+    startsOn: timestamp("starts_on", { withTimezone: true }),
+    endsOn: timestamp("ends_on", { withTimezone: true }),
+    // Integer minor units. Never a float.
+    defaultBillRate: integer("default_bill_rate"),
+    budgetAmount: integer("budget_amount"),
+    // Seconds. Hours are presented; seconds are stored (D14).
+    budgetSeconds: integer("budget_seconds"),
+    // 'monthly' | 'quarterly' | 'none' — retainers only
+    period: text("period").notNull().default("none"),
+    // 'expire' | 'carry' | 'carry_capped' (D9)
+    rollover: text("rollover").notNull().default("expire"),
+    rolloverCapSeconds: integer("rollover_cap_seconds"),
+    // 0 = no rounding. Applied per invoice line, never per entry (D13).
+    roundingIncrementMinutes: integer("rounding_increment_minutes")
+      .notNull()
+      .default(0),
+    notes: text("notes"),
+    isArchived: boolean("is_archived").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => ({
+    clientIdx: index("idx_engagements_client").on(table.clientId),
+    workspaceStatusIdx: index("idx_engagements_workspace_status").on(
+      table.workspaceId,
+      table.status,
+    ),
+  }),
+);
+
+export const clientTable = clients;
+export const clientContactTable = clientContacts;
+export const engagementTable = engagements;
+
+export type Client = typeof clients.$inferSelect;
+export type NewClient = typeof clients.$inferInsert;
+export type ClientContact = typeof clientContacts.$inferSelect;
+export type Engagement = typeof engagements.$inferSelect;
+export type NewEngagement = typeof engagements.$inferInsert;
 
 export const activities = pgTable("activities", {
   id: text("id")
