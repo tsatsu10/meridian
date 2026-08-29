@@ -62,8 +62,9 @@ worst failure this feature can produce.
 ### Roadmap
 
 1. **Real task page** (this spec)
-2. **Client boundary + portal** — build the client permission set from
-   near-zero, link projects to clients, open external logins
+2. **Client portal** — the `clients` entity, the project→client link, an
+   external invite flow, and a client-facing shell. (The client *permission
+   set* moved into Project 1 as Phase C2.)
 3. **Agency model** — clients, billable rates, custom fields, saved views
 
 ---
