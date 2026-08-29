@@ -107,11 +107,22 @@ written here:
    lines of scaffolding for a feature nobody wired is
    not automatically worth keeping.
 2. **Which email service survives.** There are
-   **three**: `services/email/email-service.ts`,
-   `services/email-service.ts` (real nodemailer, used
-   by workspace invites) and
-   `notification/services/email-service.ts` (the
-   simulated one). Exactly one should exist.
+   **three**, and here is who actually imports each —
+   an earlier draft of this list guessed and was wrong,
+   which is the whole reason the inventory does this
+   rather than a spec:
+
+   | Service | Real consumer | Notes |
+   |---|---|---|
+   | `services/email/email-service.ts` | `auth/email-verification-service.ts` | "Unified delivery, supports SendGrid / SES / SMTP" — **no `nodemailer` import** |
+   | `services/email-service.ts` | `notification/services/notification-delivery.ts`, `rules/rule-engine.ts` | **Real `nodemailer`.** Its header says "for sending invitations and notifications", but **nothing sends invitations** — those endpoints are commented out (D48) |
+   | `notification/services/email-service.ts` | `notification/services/digest-scheduler.ts` | **The simulated one.** Production path is `logger.warn` + `return false` |
+
+   So the "unified" one is not used by the notification
+   stack, the one the notification stack uses is named
+   for a feature that does not run, and the digest path
+   uses the one that cannot send. **Exactly one should
+   exist**, and the choice is the inventory's.
 3. **The seeded rows and the gamification types.**
    They go the way the seeded time entries go.
 
