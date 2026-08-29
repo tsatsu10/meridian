@@ -585,10 +585,12 @@ Return an explicit DTO — a hand-written field list, never the row. Re-verify `
 ```bash
 git commit -m "feat(api): public proposal view
 
-Unauthenticated by necessity, mounted outside the auth
-middleware, returning a hand-written DTO. A proposal changed
-after sending is shown as tampered rather than silently
-re-rendered."
+Unauthenticated by necessity, so /api/p/* joins the
+explicit public-path allowlist beside password recovery -
+it authenticates its own caller with a single-purpose
+token. Returns a hand-written DTO, never the row. A
+proposal changed after sending is shown as tampered
+rather than silently re-rendered."
 ```
 
 ---
