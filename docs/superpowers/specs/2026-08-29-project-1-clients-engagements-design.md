@@ -206,8 +206,11 @@ book.
 Rate cards and per-person rates (Project 2 — this project has one
 default rate per engagement). Invoices (Project 3). Budget burn and
 alerting (Project 6). Contact logins and the portal (Project 9).
-Contracts, SOWs, e-signature, and any document storage against a
-client — no phase currently plans these.
+Document storage against a client — no phase plans it.
+**Contracts, SOWs and e-signature move to Project 12**
+(proposals & contracts), sequenced immediately after Project 2:
+every competing tool in the freelancer segment bundles them at
+the entry tier, so they are not optional extras.
 
 ## 9. Done means
 

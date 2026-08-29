@@ -142,12 +142,19 @@ Eleven projects. Each produces working, shippable software.
 | 3 | Invoice generation, **rendering and delivery** | **Freelancer product complete** | both |
 | 4 | The real task page | Comments, files, activity | both |
 | 5 | Timesheets & approval | Trustworthy hours at scale | agency |
-| 6 | Budgets & profitability | Margin, WIP, burn | agency |
+| 6 | Budgets, profitability & realization | Margin, WIP, burn, realization | agency |
 | 7 | Capacity & utilisation | Who is free, who is drowning | agency |
 | 8 | Solo mode | Freelancer onboarding without agency ceremony | freelancer |
 | 9 | Client portal & approvals | Sign-off, shared deliverables | agency |
 | 10 | Custom fields & saved views | Adapts to how a team works | both |
 | 11 | Expenses & pass-through costs | Complete billable picture | both |
+| 12 | **Proposals & contracts** | **Quote → accept → engagement, with e-sign** | both |
+| 13 | **Accounts, subscriptions & seats** | Meridian's own SaaS billing | — |
+
+**Build order:** 0, 1, 2, **12**, 3, 4, 5, 6, 7, 8, 9, 10, 11.
+Project 13 sits outside the product and lands whenever billing is
+switched on. IDs are stable identity, not sequence — Projects 1 and 4
+already have written plans that reference their numbers.
 
 ### Why this order
 
@@ -156,6 +163,16 @@ end-to-end path: *client → project → billable time → invoice*. That path
 is the whole reason this is an agency product rather than a task tracker,
 and it is simultaneously the **entire freelancer MVP**. Finishing it means
 one real customer segment is served, not half-served.
+
+> **Corrected 2026-08-29.** The claim above — that Projects 1–3 are
+> the entire freelancer MVP — is **wrong**, and market research says so
+> plainly. A freelancer's workflow *starts at the proposal*: every
+> leading tool in that segment (Bonsai, HoneyBook, Plutio, Indy,
+> Agiled) leads with proposals and contracts **at the entry tier**, and
+> proposal acceptance is what creates the contract, project and
+> invoice downstream. Projects 1–3 are the back half of that
+> workflow. **Project 12 is required before any freelancer
+> release**, which is why it is sequenced immediately after Project 2.
 
 **Project 4 comes fourth, not first.** The task page is fabricated today
 and that is embarrassing — but a comment thread does not make anyone pay.
@@ -281,7 +298,53 @@ is set by a human, not derived from a payment webhook.
 
 **Done means:** a freelancer can go client → project → tracked hours →
 sent invoice → marked paid, without leaving Meridian and without
-double-billing an hour.
+double-billing an hour — **but see Project 12: this is the back half
+of the freelancer workflow, not the whole of it.**
+
+### Project 12 — Proposals & contracts
+
+Sequenced after Project 2, before invoicing.
+
+Professional-services platforms are built around
+**quote-to-cash**: pipeline → quote/proposal → contract →
+project → time → invoice → revenue. This program planned from
+"project" rightward and called the result complete. It is not:
+the proposal is where the client relationship starts, and where
+competing tools differentiate.
+
+**Scope:** a proposal (line items, scope, price, valid-until)
+sent to a client contact; acceptance converts it into an
+**engagement**, reusing every term Project 1 already models — so a
+proposal is largely a draft engagement with a client-facing
+face. Contracts with e-signature sit alongside; the entry tier
+of every competitor bundles them.
+
+**Not in scope:** a CRM pipeline with stages, lead capture and
+forecasting. Proposals without a CRM are useful; a CRM without
+proposals is not.
+
+### Project 13 — Accounts, subscriptions & seats
+
+Meridian's own billing, not the customer's. Stripe-hosted, so D2
+("not an accounting system") still holds.
+
+**Scope:** subscription, plan, trial, seat counting, plan
+limits, payment failure → downgrade, and the self-serve signup
+and first-run path.
+
+**Two decisions it forces:**
+
+- **Which roles consume a seat.** The market answer is that
+  clients and guests are free — Teamwork brings client
+  collaborators in without charging per external user, and Slack
+  allows a number of guests per paid member. That makes the
+  `client` role a *pricing* boundary as well as a security one,
+  and is a further argument for keeping it cleanly separable.
+- **Transactional email becomes mandatory.** Signup,
+  verification, reset and invites all require it, and it is
+  currently **disabled at startup** for want of an API key. D16
+  (invoice download-only) is unaffected: that avoided owning
+  deliverability *of invoices*, not email as such.
 
 ---
 
@@ -333,8 +396,11 @@ with four amendments from the dead-surface inventory:
 | D15 | **Workspace isolation via a scoped-query helper + conformance test** | Per-route discipline has failed four times here; a test that enumerates routes converts it into a red suite (§8c) |
 | D16 | **Invoice delivery: download only — the user sends it** | No mail provider to provision, no deliverability, bounces or spam reputation to own; freelancers already email clients from their own address |
 | D17 | **PDF via styled HTML → browser print** | Zero dependencies against a Chromium binary in the image; the invoice stays trivially restylable. Margins are the browser's, which is an acceptable trade for a first release |
-| D18 | **Billing periods derived on read, not materialised** | The program has no job runner, and a missed scheduled run silently stops billing. Rollover is computed from history rather than stored |
+| D18 | **Billing periods derived on read, not materialised; a recurring invoice is generated by a human action, never a job** | The program has no job runner, and a missed scheduled run silently stops billing. Rollover is computed from history rather than stored |
 | D19 | **Workspace timezone decides day and period boundaries** | Matches how a small agency actually says "March"; per-user day boundaries are the source of every hard bug in this area |
+| D15a | **Supersedes D15** — isolation must cover non-route paths, and RLS is back on the table | The guard as written enumerates the *route table*. Meridian already has exports, a notification queue, a digest generator and monitoring services that are not routes. The literature names exactly these — background jobs, scheduled tasks, queues, exports — as where tenant context silently disappears, and recommends `tenant_id` everywhere plus RLS from day one. A leak in SaaS is a breach notification, not a bug |
+| D20 | **Workspace is the tenant; no `accounts` layer above it** | Every decision already assumes it (D12's sequence is "per workspace = one legal entity", D19's timezone likewise); the audience is one business; an extra scope level in a codebase with four documented scoping failures is the opposite of what D15 exists to fix. **The decision most worth challenging** — adding the layer later touches every FK and every scope |
+| D21 | **Realization rate is a first-class metric (Project 6)** | Utilization (billable ÷ available) and margin do not catch it. High utilization with poor realization still produces cash-flow failure, and realization is what reveals what D13's rounding and write-offs actually cost |
 
 ## 8. Open questions
 
