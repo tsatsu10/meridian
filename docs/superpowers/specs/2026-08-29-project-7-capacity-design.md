@@ -93,6 +93,37 @@ overbook, and a tool that refuses it will be worked
 around within a week — after which its numbers are
 fiction.
 
+## 6a. UX — a grid people read in five seconds
+
+Capacity is looked at while someone is on the phone
+deciding whether to say yes. It is a glance, not a
+study.
+
+**Utilisation and capacity are visually distinct and
+verbally labelled.** "Billable, last 30 days" and
+"Free, next 4 weeks" — one is history, the other a
+forecast, and a grid that shows both as bars invites
+the wrong conclusion.
+
+**A person with no working pattern reads
+"unknown", with the reason and a way to fix it.**
+Never 0%, never 40 hours, and never quietly omitted
+from the list — the omission is how someone
+disappears from planning.
+
+**Over-allocated is visible and never blocked.**
+Agencies overbook deliberately. A tool that refuses
+gets worked around within a week, after which its
+numbers are fiction.
+
+**Over 100% is shown, not clamped.** Someone working
+sixty hours in a forty-hour week is exactly what this
+screen exists to surface.
+
+**A member sees only themselves.** Not a filtered
+grid with everyone greyed — their own row, and
+nothing suggesting there is more.
+
 ## 7. Out of scope
 
 Leave and absence (a real thing, and Project 5's §8

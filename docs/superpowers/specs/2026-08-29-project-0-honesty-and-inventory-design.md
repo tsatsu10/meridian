@@ -167,6 +167,32 @@ Independent of the inventory and not gated on it.
 
 ---
 
+## 5a. UX — what removal looks like
+
+This project's whole output is *absence*, and absence
+is the easiest thing to do badly.
+
+**A cut feature leaves no trace.** No nav entry, no
+route, no link from a related screen, no empty page
+apologising. A half-removed feature is worse than a
+kept one: it advertises a thing that is not there.
+
+**A screen that lied says nothing rather than
+something new.** Where a number was fabricated, the
+honest interim is the panel *gone* or reading "not
+available", not a plausible replacement invented in
+the same commit. Project 6 supplies the real number
+later.
+
+**Never a disabled control with a tooltip.** If a
+feature is cut, it is cut. A greyed button that
+explains itself is a promise nobody scheduled.
+
+**The inventory itself is a UX artefact for the
+team** — the reason a screen vanished has to be
+findable a year later by someone who never read
+this spec.
+
 ## 6. Out of scope
 
 Deleting the dead surface itself — that belongs to the phase that

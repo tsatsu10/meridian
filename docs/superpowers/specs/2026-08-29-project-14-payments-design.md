@@ -122,6 +122,42 @@ agency trusts.
 - **In the portal** (Project 9), for a client contact
   who has a login.
 
+## 7a. UX — the seconds after they tap pay
+
+Mobile money is a two-device flow: the client
+presseses a button here and finishes on their
+phone. **everything about this UX is that
+gap.**
+
+**Pending says where to look.** "Check your phone
+— approve the request" — not a spinner, not
+"processing". A person who does not know to look
+at their phone waits, gives up, and pays by
+transfer instead.
+
+**Expired and failed read differently**, because
+they are different. Expired: "That request timed
+out — try again." Failed: what the provider
+said, in plain words. One is a retry, the other
+is a reason.
+
+**Never show Pay with MoMo where it cannot
+pay.** On a USD invoice it is a dead end with
+the client's money in the balance.
+
+**The balance is always visible**, and partial
+payment is shown as progress rather than as a
+problem. Clients pay in instalments; the screen
+should not read as an error.
+
+**An overpayment is stated, not hidden.** Quietly
+absorbing money is the fastest way to lose
+someone's trust.
+
+**And a payment nobody confirmed is never shown
+as paid** — pending is pending, however long it
+has been.
+
 ## 8. Out of scope
 
 Dunning and reminders. Refunds — a real thing, and a

@@ -170,7 +170,7 @@ book.
 
 ---
 
-## 6. Surfaces
+## 6. UX — surfaces, and the type-first form
 
 - **Clients list** — name, engagements, open value, last activity.
   Archived hidden by default.

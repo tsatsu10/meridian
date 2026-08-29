@@ -168,6 +168,40 @@ against these rows before Project 5 exists. Adding the
 dimension after money has been drawn from it is far worse
 than carrying an unused column for two projects.
 
+## 8a. UX — the timer is the product here
+
+Everything else in this project is a column. The
+timer is the thing someone touches eight times a day,
+and its failures are all the same shape: **the person
+cannot tell what state it is in.**
+
+**A running timer is visible from everywhere.** Not
+only on the page it was started from. Someone who
+starts a timer, opens a task, then goes to lunch must
+see it running without looking for it.
+
+**It says which project it is running on**, not just
+that something is running. "Timer running" is
+useless in a workspace with nine projects.
+
+**Elapsed time derives from the server's start
+time**, never a local counter. A refresh must not
+reset the clock, because people refresh.
+
+**Switching projects warns before it stops the
+first.** Stopping is correct behaviour (§6) and a
+surprise if it happens silently.
+
+**Manual entry is equal, not "advanced".** It is not
+hidden behind a menu or framed as a correction.
+Anyone who forgot to start the timer needs it, and
+making them feel like they failed produces invented
+timings — the exact thing §6 exists to avoid.
+
+**Cost rate is never on screen for anyone who cannot
+manage clients.** It is payroll. A member seeing a
+cost rate sees what a colleague costs.
+
 ## 9. Out of scope
 
 The approval **workflow** (Project 5 — until then entries are

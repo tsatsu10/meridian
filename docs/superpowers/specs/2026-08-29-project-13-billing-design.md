@@ -127,6 +127,40 @@ and be idempotent — Stripe retries, and a
 double-applied downgrade is a customer locked out
 by a duplicate.
 
+## 8a. UX — a failed card is not a threat
+
+Almost every screen here is read by someone
+having a bad day: a card expired, a trial ended,
+a renewal failed while they were working.
+
+**The past-due banner says what still works.**
+"You can still view and export everything" is
+the first line, not a footnote. The fear is
+losing the work, and it is answerable.
+
+**Nothing threatens deletion**, because nothing
+deletes. No countdown to erasure, no "your data
+will be removed in 14 days". §5 means it, and the
+copy has to mean it too.
+
+**Read-only is explained where it bites**, not
+only in a banner: the disabled Save button says
+why, in place.
+
+**Seats are shown as what they are made of** —
+who is counted, and that client contacts are
+free. Users ask, and answering in the UI
+prevents the support conversation.
+
+**A trial ending looks identical to a lapse**,
+because it is the same state. Two different
+designs for one condition is how one of them
+gets it wrong.
+
+**And billing is invisible to anyone who cannot
+manage it.** A member should never meet a
+payment screen or a plan nag.
+
 ## 9. Out of scope
 
 Usage-based pricing and metering. Annual

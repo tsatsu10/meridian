@@ -89,6 +89,39 @@ one means there is now somebody to coordinate.
 The flip is one-way and needs no data change,
 because nothing was ever missing — only hidden.
 
+## 6a. UX — the first minute decides
+
+A freelancer signing up has given this product
+about a minute before deciding it is another
+tool that wants setting up.
+
+**The first screen asks for a client**, not a
+workspace, a team, a plan or a role. Nothing
+about coordination appears before there is any
+work in the product.
+
+**Hidden means absent, never disabled.** A greyed
+"Invite your team" with a tooltip is worse than
+no button: it says the product is for someone
+else and you are using the small version.
+
+**No empty team screens.** A solo workspace has no
+Team page showing one person, no Roles page
+showing one role, no capacity grid showing one
+row. Those are not features at one person; they
+are furniture.
+
+**The flip to team feels like arrival, not an
+upgrade prompt.** Inviting someone reveals the
+coordination surfaces because there is now
+somebody to coordinate — and the copy says that,
+rather than congratulating anyone on a tier.
+
+**And nothing solo is a nag.** No banner
+counting what you are missing, no locked panels.
+The product is complete for one person, because
+it is.
+
 ## 7. Where this must not go
 
 **Not a separate pricing tier's feature set.**

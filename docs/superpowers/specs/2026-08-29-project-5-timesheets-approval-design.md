@@ -104,6 +104,39 @@ Voiding an invoice (Project 3) does **not** reopen
 approval. Those are different questions: one is "was this
 work done", the other is "was it billed correctly".
 
+## 7a. UX — two people, two different screens
+
+This project has two users with opposite needs, and
+one screen cannot serve both.
+
+**The person submitting** needs a week they can read
+at a glance and a submit that feels like a
+commitment. Submitting locks their work, so it says
+so *before*, not in an error afterwards.
+
+**The approver** needs a queue, not a report. "Whose
+weeks are waiting" is the whole screen. Approving
+several in a sitting is the normal case.
+
+**A rejection comment is the only instruction the
+person has**, so it is not a hover, a tooltip, or a
+line in an activity feed. It is the most prominent
+thing on their week until they resubmit.
+
+**"Rejected" is the wrong word to show** and the
+right word to store. A person whose week comes back
+reads it as a judgement on them. *Changes requested*
+— the same wording Project 9 uses with clients, and
+for the same reason.
+
+**Nobody sees an approve button on their own week.**
+Not disabled — absent, with one line saying why.
+
+**When the workspace does not require approval, none
+of this exists.** No nav item, no submit bar, no
+"approval is off" notice. A freelancer must not be
+shown a workflow they have no second person for.
+
 ## 8. Out of scope
 
 Payroll, overtime rules, statutory working-time limits,

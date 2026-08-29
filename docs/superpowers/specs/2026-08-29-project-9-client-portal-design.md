@@ -122,6 +122,43 @@ with `canViewTasks` must see the tasks under
 permission question, it is a `WHERE` clause, and
 it is exactly the class of thing D15a exists for.
 
+## 6a. UX — someone else's product, on a phone
+
+The person using this does not work for the
+agency, did not choose this tool, and is
+reviewing on a phone between meetings. **An
+awkward portal adds days to every approval
+cycle**, which is the whole thing this project
+exists to shorten.
+
+**Mobile is the primary case, not the responsive
+afterthought.** Approve and Request changes are
+reachable with a thumb, without horizontal
+scroll, on the first screen.
+
+**No application chrome.** No staff navigation
+greyed out, no workspace switcher, no settings
+cog, no "powered by" nagody. They see their
+work and nothing else.
+
+**Exactly two actions per deliverable.**
+*Approve* and *Request changes*. Not a comment
+box box that hopes to become a decision — "let
+me know what you think" is what this replaces.
+
+**"Request changes", never "Reject".** It is the
+commonal case and it is iterative. A client who
+feels they are failing someone's work stops
+using the portal and goes back to email.
+
+**Say what was approved, and when.** A decision
+with no version attached causes the argument it
+existed to prevent.
+
+**Never call it a signature.** Project 12 does
+those. Here, no seals, no certificates, no
+legal language.
+
 ## 7. Out of scope
 
 Client-side file upload (they will want it;

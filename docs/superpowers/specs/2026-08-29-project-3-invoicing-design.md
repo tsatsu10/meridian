@@ -168,6 +168,50 @@ product must not claim to have sent anything it did not.
 
 ---
 
+## 9a. UX — the document is the deliverable
+
+Almost everything in this product is read by
+the agency. **The invoice is read by their
+client**, often as the only artefact they
+ever see, and it is the moment the agency
+looks organised or does not.
+
+**The printable invoice is the highest-stakes
+visual thing in the product.** It carries
+someone else's name to someone else's
+client. No application chrome, no navigation
+in a PDF, real heading structure, and legible
+in black and white — browsers drop background
+colours when printing, so nothing may depend
+on them.
+
+**Issuing feels irreversible, because it
+is.** The confirm says what becomes true —
+numbered, immutable, entries stamped — before
+it happens, not in an error afterwards.
+
+**Void and delete are different words and
+different buttons.** A draft deletes. An
+issued invoice voids, keeps its number, and
+says so. They must never sit adjacent looking
+alike.
+
+**Rounding is stated on the line it
+happened to.** "Rounded up to the nearest 15
+minutes" is the sentence that stops a
+client's email, and its absence is what
+causes one.
+
+**Nothing to bill is an answer, not a
+failure.** "No unbilled time for this period"
+with a disabled Issue, never an empty error
+state.
+
+**And the tax is shown even where it is
+zero-rated**, because a VAT invoice with no
+tax line reads as a mistake to the person
+who has to file it.
+
 ## 10. One thing Project 1 did not foresee
 
 `invoices.due_at` has nothing to compute from. Project 1

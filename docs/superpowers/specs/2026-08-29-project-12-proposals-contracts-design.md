@@ -184,6 +184,47 @@ worse than an error.
 **The client does not get an account.** Acceptance creates an
 engagement, not a login. Portal access is Project 9.
 
+## 7a. UX — the only page a stranger sees
+
+Two audiences, and the second one has never
+heard of Meridian.
+
+**The public page has no product in it.** No
+chrome, no navigation, no sign-in prompt, no
+"powered by". It is the agency's document,
+and it is the whole first impression.
+
+**Mobile is the common case.** A proposal link is
+opened on a phone, often first.
+
+**Intent has to be legible to the person
+performing it.** A consent checkbox reading "I
+agree to these terms", a typed name, and a
+button reading **Accept and sign** — never
+"Submit". A one-click accept records no intent
+and is exactly what fails in a dispute.
+
+**Say plainly what happens.** "This creates a
+binding agreement" appears before the button, not
+in small text under it.
+
+**Expired reads as expired, not as an error.** A
+prospect opening a stale link is told to ask for
+a new one — a 404 page makes the agency look
+broken to someone deciding whether to hire them.
+
+**Tampered is shown, never silently
+re-rendered**, and signing is blocked.
+
+**After accepting, they keep something.** A
+confirmation of what was signed and when — the
+signer has no copy otherwise.
+
+**On the authoring side:** the terms form is
+type-first, exactly as Project 1's engagement
+form, and sending warns that the document
+freezes.
+
 ## 8. Out of scope
 
 A CRM pipeline with stages, lead capture, and forecasting —

@@ -144,6 +144,44 @@ That is the real cost, and it is worth
 naming: **this is a refactor of listing, with
 a feature on top.**
 
+## 5a. UX — someone else's vocabulary
+
+A custom field is a word the agency chose, not
+one this product did. Everything here is
+about carrying that faithfully.
+
+**Each type gets its own control**, not a text
+box with validation. A date opens a date
+picker; a select is a select; a checkbox is a
+checkbox. Six types is a small enough number to
+do properly.
+
+**Unfilled reads as em dash, never zero and never
+an empty string.** A "Budget code" nobody filled
+and one filled with `0` must not look alike.
+
+**A removed select option still reads on rows
+that hold it**, marked as no longer offered.
+Blanking it would silently rewrite history.
+
+**Archiving a field says its values are kept**,
+in the confirm, before it happens. The fear is
+losing a year of data, and that fear is
+correct unless answered.
+
+**A view lives in the URL.** It is pasted into
+Slack, and that is most of its value.
+
+**A shared view says who can see it** — "everyone
+in this workspace" — because sharing feels like a
+permission and people will assume it is one.
+
+**And a view never changes what a row shows.** Two
+people opening the same shared view see the
+same columns and different rows, if their
+access differs — and neither is told the other's
+rows exist.
+
 ## 6. Out of scope
 
 Formula and rollup fields. Cross-entity

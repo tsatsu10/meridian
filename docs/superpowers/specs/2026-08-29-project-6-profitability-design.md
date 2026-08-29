@@ -133,6 +133,40 @@ zero for unknown.** A margin of 0% and a margin nobody
 has entered rates for look identical and mean opposite
 things.
 
+## 5a. UX — unavailable is not zero
+
+Every screen in this project shows a number that
+someone will make a decision on, and the whole
+design problem is the numbers that **cannot be
+computed**.
+
+**Unknown never renders as zero.** A margin of 0%
+and a margin nobody has set cost rates for look
+identical and mean opposite things. Unknown reads
+"not available".
+
+**And it says why, in the place it would have
+been.** "No cost rates set" is a sentence a user can
+act on; a dash is a bug report.
+
+**Negative margin is shown plainly** — not in
+parentheses, not softened, not omitted from a chart
+because it breaks the axis. It is the single most
+important thing this project can tell someone.
+
+**Over budget is shown as over.** 130% reads 130%,
+never a bar clamped at full.
+
+**Realization and utilisation are labelled in
+words, never as ratios alone.** They are confused
+constantly and the confusion is expensive: one is
+"how much of what we sold got invoiced", the other
+"how much of what we pay for is sold".
+
+**Cost and margin are absent for anyone who cannot
+manage clients**, at the component level — not
+hidden by CSS, not fetched and then not rendered.
+
 ## 6. Out of scope
 
 Forecasting and pipeline-weighted revenue (needs

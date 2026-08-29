@@ -107,6 +107,39 @@ Reusing the setting rather than adding a second one
 is deliberate — two independent approval switches
 is how a workspace ends up half-governed.
 
+## 6a. UX — two numbers, and a receipt
+
+The form is small and gets one thing wrong
+easily: which number is which.
+
+**Cost and charge are two labelled fields, in
+words.** "What it cost you" and "What the client
+pays". Not "amount" and "billable amount", which
+are the same phrase twice.
+
+**The charge fills from the markup and stays
+editable.** An agency that agreed a fixed
+recharge does not want it recomputed under them.
+
+**The currency is stated on the form**, because
+the rule that nothing converts will otherwise be
+worked around by typing a foreign amount as if
+it were local. "Amounts in GHS" beside the field
+is what makes that visible — and there is no
+exchange-rate field anywhere to suggest
+otherwise.
+
+**A missing receipt warns and never blocks.** A
+receipt is what makes a rebilled cost defensible
+to the client who asks and to an audit later —
+but refusing the expense pushes it out of the
+system entirely, which is worse.
+
+**Non-billable is a normal choice, not a
+failure.** Absorbed costs are real and the
+product should not make recording one feel like
+admitting something.
+
 ## 7. Out of scope
 
 Mileage rates and per-diems. Corporate card or bank
