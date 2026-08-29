@@ -84,7 +84,8 @@ Verified against the running database, not assumed.
 |---|---|
 | Clients, engagements, contracts | **Nothing.** `projects` has no client column. |
 | Rates, invoices, expenses, payments | **Nothing.** |
-| Timesheets, approval | **Nothing.** `time_entries` has 2,219 rows, no billable flag, no rate, no approval. |
+| **Time tracking** | **API only, never usable.** No web UI at all; `components/time-tracking/` holds only an orphan 344-line test for a `time-tracker.tsx` that was never written. All 2,219 rows are seeded by `seeds/07-time-activity.ts`. |
+| Timesheets, approval | **Nothing.** `time_entries` has no billable flag, no rate, no approval. |
 | Capacity, allocation | Nothing, except `user_availability` (0 rows) — which does have timezone and working hours, a usable start. |
 | Custom fields, saved views | **Nothing.** |
 | Approvals, proofing, deliverables | **Nothing.** |
@@ -217,7 +218,20 @@ projects to it, and see every project for a client on one screen.
 
 ### Project 2 — Billable time & rates
 
-**The core change:** `time_entries` gains `is_billable`, `bill_rate`,
+**This builds time tracking; it does not extend it.** The API exists
+(`GET`/`POST`/`PUT` on `/api/time-entry`) and no web code calls it. There
+is no timer, no entry form, no timesheet view — only an orphan test for a
+component that was never written, the same shape as the fabricated
+comments panel. Every one of the 2,219 rows is seed data.
+
+**Entry modes: both timer and manual duration.** Start/stop for work
+happening now; "log 2.5h against this task" for reconstructing a day.
+The table already carries `start_time`/`end_time`/`duration`/`is_active`,
+so the schema anticipated the timer. Anyone who forgot to start it needs
+the manual path, and refusing them one produces invented timings, which
+is worse than an honest estimate.
+
+**The billing change:** `time_entries` gains `is_billable`, `bill_rate`,
 `cost_rate`, `invoice_id` (null until billed), and `billed_at`.
 
 **Rates are resolved, not typed.** A rate card resolves in this order,
@@ -305,26 +319,35 @@ with four amendments from the dead-surface inventory:
 | D5 | **Delete the six fabricated finance tables** | Outputs of a system that never existed; reviving them would mean fabricating inputs |
 | D6 | **Rates stamped at write time** | A rate change must never rewrite history |
 | D7 | **Engagement is the commercial container** | Neither project nor client can hold retainer terms correctly |
+| D8 | **Currency per client; reports scoped to one currency, no conversion** | Serves overseas clients without an FX rate source, historical-rate policy, or conversion-date rules |
+| D9 | **Retainer rollover configurable per engagement** (expire / carry / carry-with-cap) | It is a contractual term that genuinely differs between clients; a global setting would be wrong for someone |
+| D10 | **Time entry supports both timer and manual duration** | The timer is more accurate; the manual path is what stops people inventing timings after the fact |
+| D11 | **Cost rates give margin visibility only — no payables** | What you owe a subcontractor is an accounting concern; adding a second money object would breach the track-and-export line (D2) |
 
 ## 8. Open questions
 
-These do not block Project 0 or 1.
+The four questions this document opened are resolved as D8–D11 above.
+These replaced them, and are Project 2 / 3 spec detail rather than
+program-level forks:
 
-- **Currency.** One per workspace, or per client? Per client is right for
-  agencies with overseas work, and costs little if decided now — but
-  multi-currency *reporting* (converting to a base currency for totals)
-  is a genuinely large problem. Proposal: currency per client, reports
-  scoped to one currency at a time, no conversion.
-- **Retainer rollover.** Do unused retainer hours expire at period end or
-  carry forward? This is a real commercial policy difference between
-  agencies and needs to be configurable per engagement, not global.
-- **Time entry granularity.** Timer-based, duration-based, or both?
-  `time_entries` already has `start_time`/`end_time`/`duration`/`is_active`,
-  which suggests timer-based was intended. Freelancers overwhelmingly want
-  both.
-- **Subcontractor payouts.** Project 2 gives cost rates, so margin is
-  visible. Does Meridian also need to tell you what to *pay* a
-  subcontractor (a payable), or is that export-only like invoicing?
+- **Invoice numbering.** Per workspace or per client? Sequential with no
+  gaps, or free-form? Some jurisdictions require gapless sequential
+  numbering per legal entity, and a voided invoice must therefore leave a
+  numbered hole rather than be deleted. Needs deciding before the first
+  invoice is issued, because renumbering afterwards is not possible.
+- **Billing increments.** Bill actual minutes, or round each entry up to a
+  6- or 15-minute increment? Rounding is standard agency practice and
+  materially changes revenue, so it belongs on the engagement next to the
+  rate — but it must be visible to the client on the invoice, not silent.
+- **Project 3 invoices unapproved time.** Timesheet approval is Project 5,
+  so between them an invoice is generated from time nobody signed off.
+  That is correct for a freelancer billing their own hours and wrong for
+  an agency billing a junior's. Proposal: approval becomes a per-workspace
+  requirement in Project 5 rather than changing Project 3.
+- **The 2,219 seeded time entries.** Purge them when time tracking becomes
+  real, or keep them as demo data? They will otherwise appear as unbilled
+  billable value the moment Project 2 lands, which is exactly the kind of
+  plausible-but-false number this whole effort exists to remove.
 
 ## 9. How the rest of this gets written
 
