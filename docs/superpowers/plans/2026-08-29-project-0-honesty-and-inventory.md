@@ -284,6 +284,225 @@ does not exist."
 
 ---
 
+### Task 5: Reduce the role set to five
+
+Eleven roles collapse to five.
+
+Moved here from the task-page plan, where it was sequenced
+sixth. It is a foundation: Projects 1 and 2 both add
+permissions to the role matrix and both reason about which
+roles may do what, and doing that against a role set about
+to be halved means writing every grant twice, against a
+provisional list.
+
+Everything downstream consumes the five-role set this
+produces — Project 1's client permissions, Project 2's rate
+gates, Project 4's comment permission and visibility helper.
+
+> ⚠️ **This task rewrites live rows.** Step 4 remaps 35 `workspace_members` and `role_assignment` records. Get explicit sign-off before running it, and take a dump first.
+
+**Files:**
+- Modify: `apps/api/src/types/rbac.ts` (the `UserRole` union)
+- Modify: `apps/api/src/constants/rbac.ts` (`ROLE_HIERARCHY`, `ROLE_PERMISSIONS`)
+- Modify: `apps/api/src/middlewares/security-audit.ts` (`isExternalUser`)
+- Modify: `apps/web/src/lib/permissions/types.ts`, `backend-matrix.generated.ts`
+- Create: `apps/api/drizzle/manual/0005_reduce_role_set.sql`
+- Test: `apps/api/src/constants/__tests__/role-coherence.test.ts`
+
+**Interfaces:**
+- Produces: `type UserRole = "workspace-manager" | "project-manager" | "member" | "contractor" | "client" | "guest"` — where `guest` is the non-assignable sentinel
+- Produces: `ASSIGNABLE_ROLES: UserRole[]` — the five, for every role picker
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+import { ASSIGNABLE_ROLES, ROLE_HIERARCHY, ROLE_PERMISSIONS } from "../rbac";
+
+describe("role set", () => {
+  it("offers exactly five assignable roles", () => {
+    expect([...ASSIGNABLE_ROLES].sort()).toEqual([
+      "client",
+      "contractor",
+      "member",
+      "project-manager",
+      "workspace-manager",
+    ]);
+  });
+
+  it("does not offer guest for assignment", () => {
+    // guest survives only as the fail-closed fallback resolveCallerRole
+    // returns when no assignment exists. It must never reach a role picker.
+    expect(ASSIGNABLE_ROLES).not.toContain("guest");
+    expect(ROLE_HIERARCHY.guest).toBe(0);
+  });
+
+  it("has no permissions or hierarchy entry for a removed role", () => {
+    for (const gone of [
+      "stakeholder",
+      "team-lead",
+      "project-viewer",
+      "workspace-viewer",
+      "department-head",
+    ]) {
+      expect(ROLE_HIERARCHY).not.toHaveProperty(gone);
+      expect(ROLE_PERMISSIONS).not.toHaveProperty(gone);
+    }
+  });
+
+  it("ranks every assignable role above guest and below workspace-manager", () => {
+    for (const role of ASSIGNABLE_ROLES) {
+      expect(ROLE_HIERARCHY[role]).toBeGreaterThan(0);
+      expect(ROLE_HIERARCHY[role]).toBeLessThanOrEqual(
+        ROLE_HIERARCHY["workspace-manager"],
+      );
+    }
+  });
+});
+```
+
+- [ ] **Step 2: Run it and confirm it fails**
+
+Run: `cd apps/api && npx vitest run src/constants/__tests__/role-coherence.test.ts`
+Expected: **FAIL** — `ASSIGNABLE_ROLES` is not exported and the removed roles are still present.
+
+- [ ] **Step 3: Shrink the role definitions**
+
+In `types/rbac.ts`, reduce the union to the six names above. In `constants/rbac.ts`, delete the `ROLE_HIERARCHY` and `ROLE_PERMISSIONS` entries for `stakeholder`, `team-lead`, `project-viewer`, `workspace-viewer`, and `department-head`, and add:
+
+```typescript
+/**
+ * The roles a human may be assigned. `guest` is deliberately absent: it is
+ * the fail-closed value resolveCallerRole returns when a caller has no
+ * assignment, not a role anyone is given.
+ */
+export const ASSIGNABLE_ROLES: UserRole[] = [
+  "workspace-manager",
+  "project-manager",
+  "member",
+  "contractor",
+  "client",
+];
+```
+
+Re-rank the hierarchy with no gaps: `guest: 0`, `client: 1`, `contractor: 1`, `member: 2`, `project-manager: 4`, `workspace-manager: 10`. Keep the existing ordering rule — a read-only role never outranks a role that can write at the same scope.
+
+In `security-audit.ts`, reduce `isExternalUser` to `["guest", "client", "contractor"]`.
+
+- [ ] **Step 4: Write the data migration** ⚠️ destructive
+
+```sql
+-- 0005_reduce_role_set.sql
+--
+-- Collapses eleven roles to five, and reconciles the two vocabularies that
+-- were both writing to workspace_members.role:
+--   * the Postgres enum userRole  ['admin','manager','member','viewer']
+--   * the RBAC UserRole union     ['guest','member','team-lead',...]
+-- create-workspace.ts:84 wrote 'admin', which the RBAC union never contained.
+-- 30 live rows carry it. That mismatch is why a workspace-manager could be
+-- refused access to their own workspace settings.
+--
+-- Mapping rule: NEVER map a role upward. A person regains privilege by being
+-- re-granted it, never by a migration guessing on their behalf.
+--   admin            -> workspace-manager  (these rows ARE the workspace
+--                                           creators; 'admin' was always
+--                                           meant as owner)
+--   department-head  -> project-manager    (22 perms -> 19, downward)
+--   team-lead        -> member             (16 perms -> 7, downward)
+--   project-viewer   -> client             (read-only, downward)
+--   workspace-viewer -> client             (read-only, downward)
+--   stakeholder      -> client             (2 perms -> 3, same shape)
+--   guest            -> client             (no longer assignable)
+--
+-- Idempotent: safe to re-run.
+
+UPDATE workspace_members SET role = 'workspace-manager' WHERE role = 'admin';
+UPDATE workspace_members SET role = 'project-manager'   WHERE role = 'department-head';
+UPDATE workspace_members SET role = 'member'            WHERE role = 'team-lead';
+UPDATE workspace_members SET role = 'client'
+  WHERE role IN ('project-viewer', 'workspace-viewer', 'stakeholder', 'guest');
+
+UPDATE role_assignment SET role = 'workspace-manager' WHERE role = 'admin';
+UPDATE role_assignment SET role = 'project-manager'   WHERE role = 'department-head';
+UPDATE role_assignment SET role = 'member'            WHERE role = 'team-lead';
+UPDATE role_assignment SET role = 'client'
+  WHERE role IN ('project-viewer', 'workspace-viewer', 'stakeholder', 'guest');
+```
+
+- [ ] **Step 5: Back up, then STOP for approval, then apply**
+
+> 🛑 **APPROVAL GATE.** Take the dump, show its path and the current role
+> distribution, and wait for an explicit yes before running the migration.
+
+```bash
+cd apps/api
+pg_dump "$DATABASE_URL" -t workspace_members -t role_assignment -f ../../backup-roles-$(date +%Y%m%d).sql
+npm run db:migrate:manual
+```
+
+- [ ] **Step 6: Verify no row holds a removed role**
+
+```bash
+cd apps/api && node -e "
+require('dotenv').config();const p=require('postgres');const sql=p(process.env.DATABASE_URL,{ssl:false,prepare:false});
+(async()=>{const ok=['workspace-manager','project-manager','member','contractor','client'];
+for(const t of ['workspace_members','role_assignment']){
+  const r=await sql.unsafe('select role, count(*)::int c from '+t+' group by 1 order by 2 desc');
+  console.log('---',t,'---');
+  for(const row of r) console.log((ok.includes(row.role)?'  OK  ':'  BAD '), row.role, row.c);
+}process.exit(0)})();"
+```
+
+Expected: every line `OK`. Any `BAD` means a role slipped through the mapping — stop and extend the migration rather than deleting the row.
+
+- [ ] **Step 7: Fix the write path that caused the split**
+
+`create-workspace.ts:84` writes `role: "admin"`. Change it to `"workspace-manager"`. Then reconcile the `userRole` pgEnum at `schema.ts:24` with the RBAC union — if the column is typed by that enum, it must gain the RBAC values before the migration in Step 4 can succeed; add the enum values in the same manual migration, before the UPDATE statements, and re-run if it failed on a constraint.
+
+- [ ] **Step 8: Consolidate the duplicate hierarchies**
+
+CodeGraph found `ROLE_HIERARCHY` declared in **four** places, three with no covering tests:
+
+- `apps/api/src/constants/rbac.ts` (canonical — keep)
+- `apps/api/src/workspace-user/controllers/change-member-role.ts:36`
+- `apps/api/src/workspace-user/utils/role-hierarchy.ts:9`
+- `apps/web/src/hooks/useTeamPermissions.ts:147`
+
+Make the latter three import the canonical one. A second ranking is how a viewer came to outrank a manager once already.
+
+- [ ] **Step 9: Regenerate the web mirror and run everything**
+
+Regenerate `apps/web/src/lib/permissions/backend-matrix.generated.ts` as the parity test directs, and shrink `apps/web/src/lib/permissions/types.ts` to match.
+
+Run:
+```bash
+cd apps/api && npm run test:run && npm run typecheck
+cd ../web && npm run test:run && npx tsc -p tsconfig.app.json --noEmit
+```
+Expected: `frontend-permission-parity.test.ts` passes; no new failures against the known baseline.
+
+- [ ] **Step 10: Commit**
+
+```bash
+git add -A
+git commit -m "feat(rbac): reduce eleven roles to five
+
+Keeps workspace-manager, project-manager, member, contractor and client -
+the roles an agency with client logins actually needs. Removes
+department-head, team-lead, workspace-viewer, project-viewer and
+stakeholder; guest survives only as the fail-closed sentinel.
+
+The four removed bottom roles held 1-6 permissions each and none of the 29
+the server actually checks, so they were already indistinguishable.
+
+Also reconciles the two vocabularies writing to workspace_members.role:
+create-workspace.ts wrote 'admin' from the Postgres enum, a value the RBAC
+union never contained, on 30 live rows. Never maps a role upward."
+```
+
+---
+
+---
+
 ## Definition of done
 
 1. No `Math.random()` remains in any user-facing data path, guarded by a source-level test.

@@ -15,7 +15,8 @@
 
 ## Global Constraints
 
-- **Money is integer minor units. Time is seconds.** Reuse `apps/api/src/lib/money.ts` (Project 1, Task 1) — do not write a second one.
+- **Depends on Projects 0 and 1.** The five-role set (Project 0, Task 5), `canViewClients` / `canManageClients` (Project 1, Task 4), `engagements` and `clients` (Project 1, Task 2), and `apps/api/src/lib/money.ts` (Project 1, Task 1). If any is absent, run it first rather than stubbing it.
+- **Money is integer minor units. Time is seconds.** Reuse `apps/api/src/lib/money.ts` — do not write a second one.
 - **Rates are stamped at write time, never joined at read time.** A rate change today must not alter what last month was worth. This is the project's central invariant.
 - **The workspace timezone decides the day** (D19). Never `new Date().toDateString()` on the server, never the browser's zone for a billing figure.
 - **Schema changes: write explicit DDL, do not use `db:push`.** `push` needs a TTY and on a create/rename diff it asks whether a new table is a rename of an existing one — a wrong answer there renames a live table. Put DDL in `apps/api/drizzle/manual/NNNN_*.sql`, apply with `npm run db:migrate:manual`, keep every statement idempotent, and keep `schema.ts` in step by hand.
@@ -185,6 +186,24 @@ CREATE INDEX IF NOT EXISTS idx_time_entries_project    ON time_entries (project_
 CREATE INDEX IF NOT EXISTS idx_time_entries_user_start ON time_entries (user_id, start_time);
 CREATE INDEX IF NOT EXISTS idx_time_entries_unbilled   ON time_entries (project_id, is_billable, invoice_id);
 
+-- is_active is nullable today (`.default(false)` with no
+-- notNull). A partial index `WHERE is_active` excludes NULL as
+-- well as false, so a row with a null flag would escape the
+-- constraint entirely. Make it NOT NULL first, or the
+-- guarantee below has a hole in it.
+UPDATE time_entries SET is_active = false WHERE is_active IS NULL;
+ALTER TABLE time_entries ALTER COLUMN is_active SET DEFAULT false;
+ALTER TABLE time_entries ALTER COLUMN is_active SET NOT NULL;
+
+-- Approval state exists from the start even though the workflow
+-- is Project 5. Entries must be able to freeze: the standard
+-- semantics are that approved time is locked until reopened,
+-- and only open or rejected entries are editable. Retrofitting
+-- that after Project 3 has billed against them is far worse.
+ALTER TABLE time_entries
+  ADD COLUMN IF NOT EXISTS approval_state text NOT NULL DEFAULT 'open',
+  ADD COLUMN IF NOT EXISTS locked_at      timestamptz;
+
 -- One running timer per person. A partial unique index makes
 -- this the database's rule rather than the service's hope.
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_running_timer
@@ -220,11 +239,31 @@ node -e "require('dotenv').config();const p=require('postgres');const sql=p(proc
 
 Expected: `duration_seconds` present, `duration` gone, `project_id` and `user_id` both `NO`.
 
-- [ ] **Step 6: Run tests and typecheck**
+- [ ] **Step 6: Fix the call sites the rename breaks**
 
-Run: `cd apps/api && npx vitest run src/database/ && npm run typecheck`
+This is the bulk of the task, not a footnote. Measured
+before writing this plan:
 
-The rename will break existing call sites. **Fix them to `durationSeconds` — that is the rename doing its job.**
+```
+ 28 references in time-entry API code
+252 across the time-entry module and the web app
+```
+
+**Every one is the rename doing its job** — each site either
+meant minutes (and is now wrong by 60×) or was treating the
+value as opaque.
+
+Two things to watch for rather than mechanically renaming:
+
+- **Any site doing `duration * 60` or `duration / 60`** was
+  converting. It must lose the conversion, not gain a
+  renamed one.
+- **Any site formatting `duration` as hours** was dividing by
+  60 and must now divide by 3600. `secondsToBillableHours`
+  from `lib/money.ts` already does this — use it.
+
+Run: `cd apps/api && npm run typecheck` and work the list down, then
+`npx vitest run src/database/` and `cd ../web && npx tsc -p tsconfig.app.json --noEmit`.
 
 - [ ] **Step 7: Commit**
 
@@ -500,7 +539,34 @@ it("does not change the stamped rate when a rate card changes later", async () =
   const reloaded = await getEntry(entry.id);
   expect(reloaded.billRate).toBe(15000);
 });
+
+it("flags a timer left running longer than a working day", async () => {
+  // The classic time-tracking failure: a timer left on
+  // overnight, found next morning claiming 14 hours. Every
+  // major tool guards this. Meridian is a web app, so
+  // keyboard/mouse idle detection is both unavailable and
+  // wrong for this audience - but an implausible entry
+  // must not silently become billable value.
+  const entry = await startTimerAt(hoursAgo(14), { userId, projectId });
+  const stopped = await stopTimer({ userId });
+
+  expect(stopped.needsReview).toBe(true);
+  expect(stopped.isBillable).toBe(false);
+});
+
+it("leaves a normal day untouched", async () => {
+  const entry = await startTimerAt(hoursAgo(3), { userId, projectId });
+  const stopped = await stopTimer({ userId });
+  expect(stopped.needsReview).toBe(false);
+});
 ```
+
+> **Why flag rather than cap or auto-stop.** Capping invents
+> a number; auto-stopping at midnight invents a different
+> one. The entry is real and its duration is suspect, so it
+> is kept, marked, and held out of billable value until a
+> human confirms it. The threshold belongs on the workspace
+> (default 10h), not hardcoded.
 
 - [ ] **Step 2–3: Run, confirm failure, implement**
 

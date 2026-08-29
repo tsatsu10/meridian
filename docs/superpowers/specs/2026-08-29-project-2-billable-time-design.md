@@ -73,6 +73,10 @@ in `attachments.uploaded_by` and `notifications.user_id`.
 | `invoice_id` | null until billed (Project 3 adds the FK) |
 | `billed_at` | |
 | `source` | `timer` \| `manual` |
+| `needs_review` | set when a timer ran longer than the workspace's plausible day (§6) |
+| `approval_state` | `open` \| `submitted` \| `approved` \| `rejected`, default `open` (§8) |
+| `locked_at` | set when approved; the column exists here, the workflow is Project 5 |
+| `is_active` | **made `NOT NULL`** — it is nullable today, and the partial unique index guarding "one running timer per person" excludes `NULL` as well as `false`, so a null-flagged row would escape it |
 
 **New — `rate_cards`:** `workspace_id`, `engagement_id?`,
 `user_id?`, `role?`, `bill_rate`, `cost_rate`, `effective_from`.
@@ -119,6 +123,25 @@ produces invented timings, which is worse than an honest estimate.
 `source` records which, because they have different reliability
 and a manager reading a timesheet should be able to tell.
 
+### The forgotten timer
+
+A timer left running overnight, found next morning claiming
+fourteen hours, is *the* classic time-tracking failure. Every
+major tool guards it — typically with idle detection at a
+5–20 minute threshold plus a discard/keep/continue prompt.
+
+**Meridian does not do idle detection.** It is a web app, so
+keyboard and mouse monitoring is unavailable without a desktop
+agent — and surveillance-shaped tracking is wrong for a product
+sold to freelancers and small agencies.
+
+**Instead: flag, do not cap.** An entry longer than the
+workspace's plausible day (default 10h) is kept, marked
+`needs_review`, and **held out of billable value until a human
+confirms it**. Capping invents a number; auto-stopping at
+midnight invents a different one. The entry is real and its
+duration is suspect, and those are different claims.
+
 ## 7. Days and periods (D19)
 
 The **workspace timezone** decides which day an entry belongs to
@@ -129,15 +152,33 @@ Without this an entry at 00:30 UTC belongs to no particular day,
 and "March" is undefined — which matters the moment a retainer
 period or an invoice is built from it.
 
-## 8. Out of scope
+## 8. Approval state exists here; the workflow does not
 
-Approval (Project 5 — until then entries are billable the moment
-they are logged, which is correct for a freelancer and wrong for
-an agency billing a junior's hours). Invoicing and the
-`invoice_id` FK (Project 3). Budget burn and alerting (Project 6).
-Utilization and realization (Projects 6–7). Expenses (Project 11).
+The standard semantics are settled across the category:
+submit → approve or reject with a required comment;
+**approved time is locked until reopened**; only *open* and
+*rejected* entries are editable.
 
-## 9. The seeded rows
+The **workflow** is Project 5. The **column** is here:
+`approval_state` (`open` | `submitted` | `approved` |
+`rejected`) and `locked_at`, defaulting to `open`.
+
+An entry must be able to freeze, and Project 3 will bill
+against these rows before Project 5 exists. Adding the
+dimension after money has been drawn from it is far worse
+than carrying an unused column for two projects.
+
+## 9. Out of scope
+
+The approval **workflow** (Project 5 — until then entries are
+billable the moment they are logged, which is correct for a
+freelancer and wrong for an agency billing a junior's hours).
+Invoicing and the `invoice_id` FK (Project 3). Budget burn and
+alerting (Project 6). Utilization and realization (Projects
+6–7). Expenses (Project 11). Idle detection (§6 — not
+deferred, declined).
+
+## 10. The seeded rows
 
 2,219 entries exist, all from `seeds/07-time-activity.ts`, in the
 old unit and with no project link.
@@ -148,7 +189,7 @@ would surface as unbilled billable value — a precise, false number
 telling someone what they are owed. That is the exact failure this
 whole effort exists to remove.
 
-## 10. Done means
+## 11. Done means
 
 1. A person can start and stop a timer, and log time manually,
    against a project or a task.
@@ -159,10 +200,10 @@ whole effort exists to remove.
    person.
 5. No seeded time remains.
 
-## 11. Risks
+## 12. Risks
 
 - **`project_id` required is a migration on a table with 2,219
-  rows** — resolved by purging them (§9) rather than backfilling
+  rows** — resolved by purging them (§10) rather than backfilling
   a project that was never true.
 - **Rate resolution is five branches and silently wrong if
   ordered incorrectly.** It gets its own unit tests, one per
