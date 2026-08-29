@@ -784,17 +784,25 @@ Nav item declares `permissions: ["canViewClients"]` so it is absent for external
 
 - [ ] **Step 0: Exempt the public route from the auth redirect**
 
+**If Project 8's `route-intent.ts` exists, add the rule
+there and consume it.** Three plans touch this function —
+this one, Project 8 and Project 9 — and whichever runs
+last inherits a `beforeLoad` nobody can reason about.
+
 ```typescript
-// apps/web/src/routes/__root.tsx, in beforeLoad
+// apps/web/src/lib/route-intent.ts
 // A prospect opening a proposal link has no account by
 // definition. This is the only unauthenticated page in the
 // product; it authenticates its own caller with a
 // single-purpose token, like /api/p/* on the server.
-const isPublicProposal = location.pathname.startsWith("/p/");
-if (isLandingPage || isPublicProposal) {
-  return;
+if (pathname.startsWith("/p/")) {
+  return { allow: true };
 }
 ```
+
+If it does not exist yet, **build it here** — the shape is
+in Project 8, Task 1b — rather than adding a fourth inline
+branch to `__root.tsx`.
 
 Write the failing test first:
 

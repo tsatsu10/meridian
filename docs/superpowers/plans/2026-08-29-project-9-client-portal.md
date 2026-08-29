@@ -325,6 +325,17 @@ CREATE TABLE IF NOT EXISTS approval_requests (
   -- task | milestone | file
   subject_type  text NOT NULL,
   subject_id    text NOT NULL,
+  -- What was approved, not just that something was.
+  -- The expectation is a discrete approval event tied
+  -- to a SPECIFIC VERSION and date - otherwise
+  -- "approved" on a deliverable that has since
+  -- changed twice means nothing, and the argument it
+  -- exists to prevent is exactly the one it causes.
+  --
+  -- Deliberately a label, not a hash: this is a
+  -- project record, and Project 12 owns content
+  -- hashing because a contract is a legal instrument.
+  subject_version text,
   contact_id    text NOT NULL REFERENCES client_contacts(id) ON DELETE CASCADE,
   -- pending | approved | changes_requested | withdrawn
   status        text NOT NULL DEFAULT 'pending',
@@ -370,12 +381,14 @@ CREATE INDEX IF NOT EXISTS idx_approval_events_request
 - [ ] **Step 1: Write the failing test**
 
 ```typescript
-it("sends a client-role user to the portal, not the dashboard", async () => {
-  const result = await rootRoute.options.beforeLoad({
-    context: { user: { role: "client" } },
-    location: { pathname: "/dashboard" },
-  });
-  expect(result).toMatchObject({ to: "/portal" });
+it("sends a client-role user to the portal, not the dashboard", () => {
+  // Via Project 8's route-intent resolver if it
+  // exists; build it here (Project 8, Task 1b) if not.
+  // Three plans add a rule to __root's beforeLoad, and
+  // whichever runs last inherits a function nobody can
+  // reason about.
+  expect(resolveRoute({ user: { role: "client" }, pathname: "/dashboard" }))
+    .toMatchObject({ redirect: "/portal" });
 });
 
 it("shows no staff navigation at all", () => {
@@ -401,6 +414,33 @@ it("requires a comment before changes can be requested", async () => { /* ... */
 it("never claims an approval is a signature", () => {
   render(<ApprovalCard request={pending} />, { wrapper });
   expect(screen.queryByText(/sign|signature|legally/i)).not.toBeInTheDocument();
+});
+
+it("says what version was approved", () => {
+  // "Approved" on a deliverable that has since
+  // changed twice means nothing, and causes the
+  // argument it existed to prevent.
+  render(<ApprovalCard request={{ ...decided, subjectVersion: "v3" }} />, { wrapper });
+  expect(screen.getByText(/v3/)).toBeInTheDocument();
+});
+
+it("is usable on a phone", () => {
+  // Clients review on phones, between meetings.
+  // A portal that is awkward there adds days to
+  // every approval cycle - which is the whole
+  // thing this project exists to shorten.
+  window.innerWidth = 390;
+  render(<ApprovalCard request={pending} />, { wrapper });
+
+  const approve = screen.getByRole("button", { name: /approve/i });
+  const changes = screen.getByRole("button", { name: /request changes/i });
+
+  // Both actions reachable without horizontal
+  // scroll, and large enough to hit.
+  expect(document.body.scrollWidth).toBeLessThanOrEqual(390);
+  for (const b of [approve, changes]) {
+    expect(b).toBeVisible();
+  }
 });
 ```
 

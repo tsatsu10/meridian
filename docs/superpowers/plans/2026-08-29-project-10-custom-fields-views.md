@@ -4,7 +4,7 @@
 
 **Goal:** Let an agency add the field this product does not have, and save the list they rebuild every Monday — without either becoming a database product.
 
-**Architecture:** Typed values, never a `jsonb` bag: a definition per workspace and a value row per entity, stored in the column matching its type so filtering and sorting are ordinary SQL. Views save a filter, grouping, sort and column set against **one shared list-query shape** — which the six existing list surfaces do not have yet, and which is the real work here.
+**Architecture:** A definition per workspace, and values as one GIN-indexed `jsonb` column on each entity. (An EAV draft was reversed — see the migration comment in Task 2: EAV's join-per-field cost is immediate at any scale, and JSONB's is not reached two orders of magnitude above this product's.) Views save a filter, grouping, sort and column set against **one shared list-query shape** — which the six existing list surfaces do not have yet, and which is the real work here.
 
 **Tech Stack:** Hono + Drizzle + PostgreSQL (API), React + TanStack Router/Query (web), Vitest both sides.
 
@@ -16,7 +16,7 @@
 ## Global Constraints
 
 - **Depends on Projects 0, 1 and 2.** Project 0's inventory decision on the Filters page and `settings_preset` (see Task 0), `clients`/`engagements` (P1).
-- **Values are typed by column, never `jsonb`.** Filtering, sorting and validating a JSON bag is how custom fields become the slowest screen in the product.
+- **Values are `jsonb` on the entity, keyed by definition id, GIN-indexed.** Type is enforced by `setValue` against the definition — the column no longer does it, so the validation tests are the only thing standing between this and a bag of anything.
 - **Unfilled is absent, never zero or empty.** Project 6's rule again: a "Budget code" nobody filled must not read as `0`.
 - **A view never changes what a user may see.** Scoping is the query's job. A view that filtered rows for safety is a permission model built by accident — asserted by test.
 - **Six field types. Not seven.** No formula, no rollup, no relation. Each turns a schema question into a support question.
@@ -106,7 +106,7 @@ Migrate them **one per commit**, each with its existing tests still green. A sur
 - Test: `apps/api/src/custom-fields/__tests__/custom-fields.integration.test.ts`
 
 **Interfaces:**
-- Produces: `custom_field_defs`, `custom_field_values`; `GET|POST /api/custom-fields`, `PATCH /api/custom-fields/:id`
+- Produces: `custom_field_defs`; `entity.custom_fields` (jsonb, GIN); `GET|POST /api/custom-fields`, `PATCH /api/custom-fields/:id`, `setValue({ defId, entityId, value })`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -133,10 +133,19 @@ it("refuses to attach to a time entry", async () => {
     .rejects.toThrow();
 });
 
-it("stores a value in the column for its type", async () => {
-  const v = await setValue({ defId: numberDefId, entityId: taskId, value: 42 });
-  expect(v.numberValue).toBe(42);
-  expect(v.textValue).toBeNull();
+it("stores a value under its definition id", async () => {
+  await setValue({ defId: numberDefId, entityId: taskId, value: 42 });
+  const [task] = await db.select().from(taskTable).where(eq(taskTable.id, taskId));
+  expect(task.customFields[numberDefId]).toBe(42);
+});
+
+it("keeps the value's JSON type", async () => {
+  // A number stored as "42" cannot be sorted or
+  // compared without casting every row. The service
+  // is the only thing enforcing this now that the
+  // column no longer does.
+  const [task] = await db.select().from(taskTable).where(eq(taskTable.id, taskId));
+  expect(typeof task.customFields[numberDefId]).toBe("number");
 });
 
 it("validates against the definition", async () => {
@@ -147,16 +156,38 @@ it("validates against the definition", async () => {
 
 it("reads an unfilled field as absent, not as zero", async () => {
   // The rule from Project 6. A Budget code nobody
-  // filled must not read as 0.
+  // filled must not read as 0. In jsonb that means
+  // the KEY IS ABSENT - never null, never 0.
   const values = await valuesFor(taskId);
   expect(values[unfilledNumberDefId]).toBeUndefined();
+
+  const [task] = await db.select().from(taskTable).where(eq(taskTable.id, taskId));
+  expect(unfilledNumberDefId in task.customFields).toBe(false);
+});
+
+it("removes the key when a value is cleared", async () => {
+  // Not set to null. Absent and null would then mean
+  // the same thing in two ways, and one of them
+  // would eventually be read as a value.
+  await setValue({ defId: numberDefId, entityId: taskId, value: null });
+  const [task] = await db.select().from(taskTable).where(eq(taskTable.id, taskId));
+  expect(numberDefId in task.customFields).toBe(false);
 });
 
 it("archives a definition and keeps its values", async () => {
   // A field removed by mistake would otherwise take
-  // a year of data with it.
+  // a year of data with it. The jsonb key is
+  // untouched; only the definition is archived.
   await archiveFieldDef(defId);
-  expect((await rawValuesFor(taskId)).length).toBeGreaterThan(0);
+  const [task] = await db.select().from(taskTable).where(eq(taskTable.id, taskId));
+  expect(defId in task.customFields).toBe(true);
+});
+
+it("takes a task's values with it when the task is deleted", async () => {
+  // Free, now that values live on the entity. The
+  // EAV draft needed an orphan sweep for this.
+  await deleteTask(taskId);
+  expect(await db.select().from(taskTable).where(eq(taskTable.id, taskId))).toEqual([]);
 });
 
 it("keeps a removed select option readable on rows that hold it", async () => {
@@ -212,36 +243,42 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_custom_field_name
   ON custom_field_defs (workspace_id, entity, lower(name))
   WHERE is_archived = false;
 
-CREATE TABLE IF NOT EXISTS custom_field_values (
-  id          text PRIMARY KEY,
-  def_id      text NOT NULL REFERENCES custom_field_defs(id) ON DELETE CASCADE,
-  -- The row this value belongs to. Not a foreign key:
-  -- it points at one of four tables, and a polymorphic
-  -- FK is not expressible. The owning entity is on
-  -- the definition, and deletion is handled per
-  -- entity rather than pretended at here.
-  entity_id   text NOT NULL,
-  workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+-- Values live on the entity, as one GIN-indexed
+-- jsonb column keyed by definition id.
+--
+-- This replaces an EAV design (a value row per
+-- entity per field) that the first draft of this
+-- plan specified. The prevailing guidance is to
+-- escape EAV, land on JSONB, index with GIN, and
+-- extract a field to a typed column only once it is
+-- provably hot. Bare JSONB is fine below roughly
+-- 100,000 rows; the benchmark that scares people
+-- (160x slower, 6x larger) is measured at a million.
+--
+-- An agency has thousands of tasks. EAV's costs, by
+-- contrast, are immediate at any scale: a list of 50
+-- tasks with 3 custom fields is 150 value rows to
+-- join or pivot on the most-used screen, plus a row
+-- insert per field on every write.
+--
+-- Escape hatch, recorded rather than discovered: if
+-- one field becomes hot, extract it to a typed
+-- column. custom_field_defs already knows its type.
 
-  text_value    text,
-  number_value  integer,
-  date_value    timestamptz,
-  bool_value    boolean,
+ALTER TABLE tasks       ADD COLUMN IF NOT EXISTS custom_fields jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE projects    ADD COLUMN IF NOT EXISTS custom_fields jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE clients     ADD COLUMN IF NOT EXISTS custom_fields jsonb NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE engagements ADD COLUMN IF NOT EXISTS custom_fields jsonb NOT NULL DEFAULT '{}'::jsonb;
 
-  created_at   timestamptz NOT NULL DEFAULT now(),
-  updated_at    timestamptz DEFAULT now()
-);
-
--- One value per field per row.
-CREATE UNIQUE INDEX IF NOT EXISTS uniq_custom_field_value
-  ON custom_field_values (def_id, entity_id);
-CREATE INDEX IF NOT EXISTS idx_custom_field_values_entity
-  ON custom_field_values (entity_id);
-CREATE INDEX IF NOT EXISTS idx_custom_field_values_def
-  ON custom_field_values (def_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_custom_fields       ON tasks       USING gin (custom_fields);
+CREATE INDEX IF NOT EXISTS idx_projects_custom_fields    ON projects    USING gin (custom_fields);
+CREATE INDEX IF NOT EXISTS idx_clients_custom_fields     ON clients     USING gin (custom_fields);
+CREATE INDEX IF NOT EXISTS idx_engagements_custom_fields ON engagements USING gin (custom_fields);
 ```
 
-> **`entity_id` has no foreign key, deliberately**, and that is a real cost: a deleted task can leave values behind. Each entity's delete path clears its values, and a periodic orphan check belongs in Project 0's inventory rather than being pretended away with a constraint Postgres cannot express.
+> **A value on the entity has no orphan problem**, which the EAV draft did have: it needed an `entity_id` with no possible foreign key, pointing at one of four tables, plus a periodic orphan sweep. Deleting a task now takes its values with it, for free.
+>
+> **The cost moved rather than vanishing:** type is enforced in the service, not by the column. Every write goes through `setValue`, which validates against the definition — and the tests below are the only thing standing between that and a `jsonb` bag of anything.
 
 - [ ] **Step 4: Run, implement, commit**
 
@@ -405,7 +442,7 @@ cd ../web && npm run test:run && npx tsc -p tsconfig.app.json --noEmit && npm ru
 
 ## Definition of done
 
-1. Six field types, four entities, values typed by column.
+1. Six field types, four entities, values as GIN-indexed `jsonb` on the entity, type enforced by the service.
 2. Unfilled reads as absent everywhere — API and UI.
 3. Archiving a definition keeps its values; a removed select option stays readable.
 4. Lists filter and sort on custom fields, and scope cannot be widened.

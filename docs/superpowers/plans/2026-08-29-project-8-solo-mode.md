@@ -101,6 +101,17 @@ it("defaults an invited user's workspace to team", async () => {
 
 - [ ] **Step 3: Write the DDL and the controller**
 
+> **`sign-up.ts` has no transaction today** — it
+> is a bare `.insert(userTable)`. Wrapping it is
+> part of this task, and it carries Project 3's
+> warning: the repo uses `db.transaction` in
+> exactly one script and never in a controller, so
+> **every write inside must go through `tx`, never
+> `getDatabase()`**. A helper reaching for the
+> singleton writes on a different connection,
+> outside the transaction, and the third test above
+> passes anyway.
+
 ```sql
 -- 0011_workspace_mode.sql
 --
@@ -130,6 +141,98 @@ Same transaction as the user: a user with no
 workspace is the state this removes, and it must not
 be reachable by a partial failure."
 ```
+
+---
+
+### Task 1b: One route resolver
+
+`__root.tsx`'s `beforeLoad` is 93 lines and
+already carries three branches, decided by
+**substring match** (`pathname.includes("auth")`,
+so any path containing "auth" escapes the
+guard).
+
+**Three plans now each add a rule to it:**
+Project 12 exempts `/p/:token` (a prospect has
+no account), Project 9 sends a `client`-role
+user to `/portal`, and this project's mode
+affects what they land on. Whichever runs
+last inherits a function nobody can reason
+about, and "why did this user end up at
+sign-in" becomes unanswerable.
+
+**Whichever of the three runs first builds
+this. The other two consume it.**
+
+**Files:**
+- Create: `apps/web/src/lib/route-intent.ts`
+- Modify: `apps/web/src/routes/__root.tsx`
+- Test: `apps/web/src/lib/__tests__/route-intent.test.ts`
+
+**Interfaces:**
+- Produces: `resolveRoute({ user, pathname }): { allow: true } | { redirect: string; reason: string }`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+it("allows the landing page and auth pages to anyone", () => {
+  for (const p of ["/", "/auth/sign-in", "/auth/reset-password"]) {
+    expect(resolveRoute({ user: null, pathname: p })).toEqual({ allow: true });
+  }
+});
+
+it("matches auth pages by prefix, not by substring", () => {
+  // The existing guard uses pathname.includes("auth"),
+  // so /dashboard/authors escapes it. Nothing
+  // depends on that today; nothing should start.
+  const r = resolveRoute({ user: null, pathname: "/dashboard/authors" });
+  expect(r).toMatchObject({ redirect: "/auth/sign-in" });
+});
+
+it("allows a public proposal link with no account", () => {
+  // Project 12. A prospect is unauthenticated by
+  // definition.
+  expect(resolveRoute({ user: null, pathname: "/p/abc123" })).toEqual({ allow: true });
+});
+
+it("sends a client-role user to the portal", () => {
+  // Project 9.
+  expect(resolveRoute({ user: { role: "client" }, pathname: "/dashboard" }))
+    .toMatchObject({ redirect: "/portal" });
+});
+
+it("keeps a client out of the dashboard by any path", () => {
+  for (const p of ["/dashboard", "/dashboard/clients", "/dashboard/settings/security"]) {
+    expect(resolveRoute({ user: { role: "client" }, pathname: p }))
+      .toMatchObject({ redirect: "/portal" });
+  }
+});
+
+it("keeps staff out of the portal", () => {
+  expect(resolveRoute({ user: { role: "member" }, pathname: "/portal" }))
+    .toMatchObject({ redirect: "/dashboard" });
+});
+
+it("waits rather than redirecting while auth is loading", () => {
+  // user === undefined means the check has not
+  // finished. Redirecting here bounces a signed-in
+  // user to sign-in on every cold reload.
+  expect(resolveRoute({ user: undefined, pathname: "/dashboard" })).toEqual({ allow: true });
+});
+
+it("always gives a reason with a redirect", () => {
+  // "Why did this user end up at sign-in" must be
+  // answerable from a log line.
+  const r = resolveRoute({ user: null, pathname: "/dashboard" });
+  expect(r.reason).toBeTruthy();
+});
+```
+
+- [ ] **Step 2–4: Run, implement, commit**
+
+`beforeLoad` becomes a call to `resolveRoute`
+and a throw. **No routing decision lives
+inline in `__root.tsx` afterwards.**
 
 ---
 

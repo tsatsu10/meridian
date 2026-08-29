@@ -54,14 +54,40 @@ need a spreadsheet and an export.
 
 ### Shape
 
-A definition per workspace (`custom_field_defs`)
-and a value per entity (`custom_field_values`),
-stored **typed by column**, not as JSON.
+**Revised 2026-08-29, against my first draft.**
 
-JSON would be one column and endless
-trouble: filtering, sorting and validating a
-`jsonb` bag is how "custom fields" becomes the
-slowest screen in the product.
+This spec originally specified EAV — a value
+*row* per entity per field, typed by column —
+on the reasoning that a `jsonb` bag makes
+filtering and sorting slow.
+
+**Checked, and the reasoning was half right and
+the conclusion wrong for this product.** The
+prevailing guidance is: escape EAV, land on
+JSONB, index it with GIN, and extract a field
+into a typed column only once it is provably
+hot. Bare JSONB is fine below roughly 100,000
+rows; the benchmark that scares people — JSONB
+160× slower and 6× larger than a typed column —
+is measured at a million.
+
+An agency has thousands of tasks. **We are two
+orders of magnitude below the threshold**, and
+EAV's costs are not hypothetical at any scale:
+rendering a list of 50 tasks with 3 custom
+fields means 150 value rows to join or pivot,
+on the product's most-used screen, plus a row
+insert per field on every write.
+
+**So: `custom_field_defs` for definitions, and a
+single `custom_fields jsonb` column on each of
+the four entities, GIN-indexed.**
+
+The rules below are unchanged — they were never
+about storage. And the escape hatch is
+recorded rather than discovered: **if a field
+becomes hot, extract it to a typed column**;
+the definition table already knows its type.
 
 ### The rules that keep it honest
 
