@@ -52,6 +52,32 @@ that would require a *different* query, a
 *different* permission answer, or a *different*
 table is out of scope by construction.
 
+## 3a. Signup asks nothing. Not even which one you are.
+
+Considered and rejected: a question at signup —
+*"agency or freelancer?"*, or the softer *"is it just
+you, or a team?"*
+
+**Rejected, deliberately.**
+
+A segmentation question is a survey, and people answer
+those aspirationally: a person hoping to build an
+agency picks agency, and is then shown a Team page
+with one name on it — furniture, and a product that
+looks like it is for someone else.
+
+The softer version is better but still buys little.
+**The answer is derivable from behaviour**: inviting
+someone is what makes a workspace a team, and an
+agency does that within minutes. Inference costs
+nothing when it is wrong, because `mode` changes only
+what is *shown* — and it self-corrects the moment
+somebody is invited.
+
+So signup collects an email, a name and a password.
+**Nothing else, ever.** Any future proposal to add a
+field here is answered by this section.
+
 ## 4. What signup does instead
 
 Sign up → **a workspace exists, named for them,
