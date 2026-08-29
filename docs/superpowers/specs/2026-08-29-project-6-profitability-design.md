@@ -31,8 +31,11 @@ rollup, no snapshot.
 
 Two reasons, and the second is the real one:
 
-1. There is no job runner (D18), so a rollup would go
-   stale silently.
+1. ~~There is no job runner~~ **There is one, and it
+   cannot be trusted** (D39): three cron schedulers boot
+   with the API and one of them delivers nothing. A
+   nightly rollup would go stale silently, and this
+   codebase already demonstrates how.
 2. **A stored metric can disagree with the rows it came
    from**, and when it does, nobody can tell which is
    wrong. That is precisely how the six dead tables
@@ -102,6 +105,14 @@ period derived (D18).
 
 **Warning, not blocking.** Passing a budget is a fact to
 surface, never a reason to refuse a time entry.
+
+**And a warning nobody sees is not a warning.** This
+project computes the condition; **Project 18 delivers
+it** as `budget.exceeded`. Project 18 ships first, so
+this one emits into an existing stream rather than
+inventing a delivery path — and the event fires once
+when the threshold is crossed, not on every read of a
+screen that recomputes it.
 Refusing to record work that genuinely happened
 produces false data, and the product's whole purpose is
 to stop that.

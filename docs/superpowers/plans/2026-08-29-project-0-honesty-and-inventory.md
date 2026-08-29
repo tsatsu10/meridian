@@ -215,6 +215,8 @@ Verify the counts before deciding rather than trusting the numbers above — the
 psql "$DATABASE_URL" -c "select type, count(*), min(created_at)::date, max(created_at)::date from notifications group by 1 order by 2 desc;"
 ```
 
+**This decision is entangled with Task 1 and with Project 4.** Project 4's inventory found that `digest-generator` and `notification-grouper` both reference the `kudos` table — so deleting the team-awareness services and deciding the notification module are the *same* decision viewed twice, and doing them in two passes is how one of them ends up referencing something the other dropped. Settle both here.
+
 Also record that **three cron schedulers start on every boot** (`index.ts` — digest, alert rules, scheduled reports; D39). Whether they keep running is part of this decision, and a scheduler that runs while its delivery path returns `false` is worse than no scheduler.
 
 - [ ] **Step 2a: Settle the settings area as a whole**

@@ -61,9 +61,10 @@ row. There is no `timesheets` table.
 The week is bounded in the **workspace timezone** (D19),
 using `periodBounds` from Project 2. Deriving it rather
 than materialising it follows D18, for the same reason:
-there is no job runner to open next week, and a missed
-run that silently stops submission is worse than a
-computed boundary.
+a missed run that silently stops submission is worse
+than a computed boundary. (**D39** corrects the old
+phrasing here — there *is* a scheduler; it is simply not
+one anything should trust to open next week.)
 
 **Submission is per person per week**, and it is an event:
 it sets `approval_state` on every entry in that window.
@@ -137,6 +138,37 @@ of this exists.** No nav item, no submit bar, no
 "approval is off" notice. A freelancer must not be
 shown a workflow they have no second person for.
 
+## 7b. Somebody has to be told
+
+An earlier draft of this spec **never notified anyone**.
+A person submits a week; the approver finds out by
+opening a screen and looking. That is the hole D40
+names, and it lands hardest here — approval is the one
+workflow in the program where the *whole point* is that
+a second person acts, and where nothing happens until
+they do. A submitted timesheet nobody was told about is
+work that sits, invisibly, until someone chases it in
+Slack.
+
+Project 18 ships before this one, so this project emits
+into an existing stream and provisions nothing:
+
+- `timesheet.submitted` → the approver
+- `timesheet.approved`, `timesheet.rejected` → the
+  submitter
+
+**Rejection is the one that must carry its reason.**
+"Your week was rejected" with no note is a message that
+guarantees a second conversation. §3 already requires a
+comment on rejection; **it travels with the event**, or
+the requirement buys nothing.
+
+**These default to email on**, unlike task chatter.
+Project 18's rule is that money and blocked decisions
+default on, and an unapproved week blocks an invoice.
+
+Nothing here is sent to a client.
+
 ## 8. Out of scope
 
 Payroll, overtime rules, statutory working-time limits,
@@ -153,6 +185,8 @@ this project, and an agency of five needs none of them.
 4. Nobody can approve their own time.
 5. With the setting on, Project 3 bills only approved time.
 6. With it off, nothing about Projects 1–3 changes.
+7. Submitting, approving and rejecting each emit an
+   event, and a rejection carries its reason.
 
 ## 10. Risks
 

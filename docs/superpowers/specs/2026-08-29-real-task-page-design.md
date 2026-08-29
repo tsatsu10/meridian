@@ -229,6 +229,31 @@ Reuse `notifications`; types `task_comment` and `task_mention`,
 `resource_type='task'`. Fan-out = mentioned users **+** watchers, minus the
 author, deduplicated. Auto-watch on commenting or being assigned.
 
+**Reconciled with Project 18.** That project builds one event stream
+and states that **task-level chatter is not in its event set** — a bell
+that fires on every comment is a bell nobody opens twice. This section
+predates it and would otherwise have built a **second, parallel
+notification path**, which is precisely the "two comment systems in one
+product" mistake this codebase already made once.
+
+The two are compatible, and the boundary is the **sink**, not the
+event:
+
+- **In-app: yes.** A mention and a watched-task comment are exactly
+  what an in-app bell is for, and they go through Project 18's stream
+  like everything else.
+- **Email: off by default**, opt-in per person, and **digest-only when
+  on** — never immediate. Project 18's rule is that money events
+  default on and everything else defaults off; this is everything else.
+- **Webhook: never.** Task chatter is not an integration event, and
+  emitting it would make every Zapier subscriber's inbox the thing
+  Project 18 §9 exists to prevent.
+
+Project 18 is built **before** this project, so this one emits into an
+existing stream rather than writing to `notifications` directly. If the
+order ever changes, this project writes the rows and Project 18 adopts
+them — but it must not end up doing both.
+
 `ActivityTracker.logTaskActivity` already declares a `"commented"` action that
 nothing calls — we call it. `user_activity.is_public` mirrors the comment's
 visibility so the activity feed honours the same boundary as the thread.

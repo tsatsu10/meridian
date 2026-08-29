@@ -1173,5 +1173,5 @@ Known baseline: API has 13 pre-existing failures in `tests/unit/Validator.test.t
 
 - **No expenses** (Project 11). Pass-through costs need a manual line until then.
 - **Bills unapproved time** (Project 5). Correct for a freelancer, wrong for an agency billing a junior's hours.
-- **No recurring generation** (D18). A monthly retainer does not invoice itself; someone presses a button. There is no job runner, and a missed scheduled run that silently stops billing is worse.
+- **No recurring generation** (D18). A monthly retainer does not invoice itself; someone presses a button. A missed scheduled run that silently stops billing is worse — and per D39 the schedulers this codebase *does* run are the proof, not the counter-example: one of them has been delivering nothing.
 - **No sending** (D16). Download and send it yourself. `sent_at` records what the human says they did.

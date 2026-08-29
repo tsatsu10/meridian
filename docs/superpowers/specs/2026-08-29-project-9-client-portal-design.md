@@ -105,9 +105,33 @@ dependency Project 13 has for signup and
 verification. It is currently **disabled at
 startup** for want of an API key.
 
-**Sequencing consequence:** either Project 13
-lands the mail path first, or this project does.
-It cannot be nobody.
+**Sequencing consequence — resolved.** The
+original text said "either Project 13 lands the
+mail path first, or this project does; it cannot
+be nobody." **Project 13 has since been deferred
+indefinitely (D31)**, which left this project
+depending on something that will never be built —
+the kind of dangling dependency that surfaces as a
+blocked task rather than a decision.
+
+**Project 18 lands the mail path**, and it is built
+before this one. This project therefore inherits a
+working sender rather than provisioning one.
+
+**What each side owns.** Project 18 owns the
+transport, the per-event-type preferences, the
+digest and the sending identity — and deliberately
+sends **only to signed-in Meridian users** (D16, as
+clarified). **This project is what extends that to a
+client**, and it is the only thing in the program
+that does. That is a real widening of the
+deliverability commitment, not a configuration
+change: a client who never receives the email has
+no other way of knowing there is something to
+approve, whereas an internal user can always open
+the app. Bounce handling and a visible "we could
+not reach this address" state belong **here**, on
+the approval request, not in Project 18.
 
 ## 6. The client role gets its second grant
 

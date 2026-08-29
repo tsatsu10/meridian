@@ -159,6 +159,41 @@ notification system trains people to ignore it, and
 Project 4 already puts that activity where it belongs —
 on the task.
 
+That is a statement about **email and webhooks, not
+about the bell.** Project 4's mentions and watched-task
+comments are in-app notifications and belong there;
+they ride this stream, default to **no email**, are
+**digest-only** when someone opts in, and are **never**
+webhooked. Project 4 §6.4 records the same boundary
+from its side — it must not write to `notifications`
+directly and create a second path.
+
+### Half this set belongs to features already built
+
+The build order puts this project at position seven, so
+its events divide in two, and the halves have different
+work in them:
+
+**Retrofitted** — Projects 3, 12 and 14 ship before
+this one and will already be writing invoices,
+proposals and payments with no events at all. Their
+emission points are added *by this project*, which
+means touching three finished features. Each addition
+is a line in a controller that already owns the fact;
+none is a redesign. **Budget for it explicitly** rather
+than discovering it as scope.
+
+**Native** — Projects 5, 6 and 9 ship after this one
+and emit from the start. Their specs say so.
+
+**And one event belongs to nobody yet:**
+`engagement.ending` watches `ends_on` (D37). No project
+in the program currently owns that watch — Project 1
+models the column and nothing reads it. It is the same
+shape as `invoice.overdue`: **a date passing, with no
+actor**, so it is materialised on read here, by the
+same mechanism, and this project owns it.
+
 ### Every event carries workspace context
 
 D15a's rule, applied at the point it is most often
@@ -189,6 +224,18 @@ the one the product cannot do without.
 **Nothing is sent to a client by this project.** Client
 communication stays inside Project 9's portal, where it
 is scoped and recorded.
+
+**But this project unblocks it.** Project 9 §5 said
+"either Project 13 lands the mail path first, or this
+project does — it cannot be nobody", and Project 13 was
+then deferred indefinitely (D31), leaving Project 9
+depending on something that will never be built. **This
+project lands it**, and ships first. Project 9 inherits
+a working sender and owns the widening to client
+recipients, including bounce handling — which is a real
+deliverability commitment, because a client who never
+gets the email has no other way to know something is
+waiting.
 
 ## 7. Webhooks — the whole integration story, cheaply
 
@@ -306,11 +353,18 @@ a rule language is not this project.
 
 ## 12. Risks
 
-- **The premise correction is load-bearing.** D18, D38,
-  Project 17 §2 and Project 14's reconcile-on-read all
-  say "no job runner" in prose. They must be corrected
-  in the same pass, or the next person reads the
-  contradiction and reverses the wrong half.
+- **The premise correction is load-bearing, and it was
+  in more places than first counted.** D18, D38,
+  Project 17 §2, **Project 3's spec and plan, Project 5
+  §2, Project 6 §2 and the program's own §8c** all
+  asserted "no job runner" in prose — eight places, not
+  four. All are corrected. Project 14 turned out **not**
+  to be one of them: it argues poll-on-read from the
+  unreliability of mobile-money callbacks, which is a
+  different and still-correct reason. The risk remains
+  live for anything written next: the sentence is
+  quotable and wrong, and the half worth keeping is the
+  conclusion.
 - **Adopting 1,500 lines is not obviously cheaper than
   replacing them.** It was written for a feature nobody
   wired, it is the same authorship as the six dead

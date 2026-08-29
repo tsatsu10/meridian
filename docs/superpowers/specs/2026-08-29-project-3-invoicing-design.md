@@ -312,9 +312,11 @@ Stated rather than discovered later:
   reordering the program.
 - **Recurring invoices are a human action** (D18). A monthly
   retainer does not invoice itself; someone presses
-  "generate this period's invoice". There is no job runner,
-  and a missed scheduled run that silently stops billing is
-  worse than a button.
+  "generate this period's invoice". A missed scheduled run
+  that silently stops billing is worse than a button — and
+  per **D39** that is not hypothetical: this codebase runs
+  three cron schedulers today, one of which delivers
+  nothing and reports success.
 
 ## 13. Done means
 

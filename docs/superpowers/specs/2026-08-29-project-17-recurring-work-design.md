@@ -20,7 +20,7 @@ must be typed out by hand, every month, forever.**
 `recurring_patterns` exists in the schema, holds zero
 rows, and appears in **no plan in this program.**
 
-## 2. The constraint that shapes everything: no job runner
+## 2. The constraint that shapes everything: no job runner *worth trusting*
 
 D18 decided billing periods are **derived on read**
 rather than materialised, because there is no
