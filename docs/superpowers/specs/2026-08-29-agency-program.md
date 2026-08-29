@@ -816,6 +816,7 @@ missed, and the misses are consistent in kind.
 | Reviewing the specs | **P4 built a second notification path** against P18's stream; **P9 depended on Project 13** for the mail path, which D31 had deferred indefinitely; **P5 notified nobody at all** — in the one workflow whose entire point is that a second person acts |
 | Reviewing the specs | **D37's `ends_on` gap was named, not closed** — P1 models the column and nothing reads it. Naming a gap in a decisions table does not give it to a project |
 | Reviewing the specs | **P16's trigger had already fired** — `attachments` reached four owner columns via P11, which builds first (D44). And `comment_id` has no FK, while P4's file-visibility rule joins through it |
+| Reviewing the specs | **P7 deferred a blocking decision to a document that never knew it owned one** — its spec says `user_availability`'s fate "is Project 0's inventory to decide", and P0's plan mentioned neither it nor `smart-profile`. Now Step 2c |
 
 The database-and-`index.ts` findings were not found by
 reading the plans, which is the same lesson in a new

@@ -188,6 +188,21 @@ Hiring forecasts. Non-human resources.
   project is deleting. Read Project 0's inventory
   first; if it is unresolved, that is a blocker, not
   a detail.
+
+  **And it very nearly was.** Project 0's plan did not
+  mention `smart-profile` or `user_availability` at
+  all — this spec deferred a blocking decision to a
+  document that had never been told it owned one. It
+  is now **Step 2c** of Project 0's Task 3. Confirmed
+  while fixing it: `routes/smart-profile.ts` is
+  mounted at `/api/smart-profile`, and
+  `user_availability` holds **zero rows**.
+
+  If the table is kept, **someone must own the screen
+  that fills it in.** A table with the right shape and
+  no way to enter data is how it reached zero rows,
+  and this project reads `unknown` for every person
+  until that changes — which is honest, and useless.
 - **Utilisation is a management number and will be
   read as a performance measure.** The design's job is
   to make it *accurate*; how an agency uses it is

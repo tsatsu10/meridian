@@ -201,24 +201,6 @@ The spec's §4 is the starting position, not the answer. Overturn it where the d
 - **`project_notes` + `note_comments`** (0 rows) — decide **against the Project 4 design**, not in isolation. Two comment systems in one product is how this codebase got its duplicate tables.
 - **Calendar** (0 events) — tasks already carry dates and every customer owns Google Calendar. High cost, unproven need.
 
-- [ ] **Step 2b: Settle the notification subsystem — D43**
-
-Project 18 is blocked on this and says so. It is a **live, mounted feature**, so it belongs here rather than there. Three decisions, all recorded in section C:
-
-- **The module.** `/api/notification` is 15 controllers plus a queue, a delivery service, a grouper, a rule engine, digest generation and templates — roughly 1,500 lines. **Nothing outside it calls `lib/notifications.ts`**: not task assignment, not comments, not invites. It is wired to itself. Adopt it or replace it, and read it before assuming scaffolding written for a feature nobody wired is a head start.
-- **The three email services.** `services/email/email-service.ts`, `services/email-service.ts` (real nodemailer, used by workspace invites) and `notification/services/email-service.ts` (simulated — production returns `false` with the implementation in a comment block). Exactly one survives. Name it.
-- **The seeded rows.** `notifications` holds 2,872 rows; ~2,838 are nine evenly-sized buckets written by `seeds/08-analytics.ts` inside one 30-day window, two of them (`achievement_unlocked`, `kudos_received`) belonging to the team-awareness gamification this program deleted. Only `workspace` (33) and `time-entry` (1) are organic. **This is the same object as the 2,219 seeded time entries** and should be decided the same way.
-
-Verify the counts before deciding rather than trusting the numbers above — they were taken on one machine on 2026-08-29:
-
-```bash
-psql "$DATABASE_URL" -c "select type, count(*), min(created_at)::date, max(created_at)::date from notifications group by 1 order by 2 desc;"
-```
-
-**This decision is entangled with Task 1 and with Project 4.** Project 4's inventory found that `digest-generator` and `notification-grouper` both reference the `kudos` table — so deleting the team-awareness services and deciding the notification module are the *same* decision viewed twice, and doing them in two passes is how one of them ends up referencing something the other dropped. Settle both here.
-
-Also record that **three cron schedulers start on every boot** (`index.ts` — digest, alert rules, scheduled reports; D39). Whether they keep running is part of this decision, and a scheduler that runs while its delivery path returns `false` is worse than no scheduler.
-
 - [ ] **Step 2a: Settle the settings area as a whole**
 
 **Nineteen of the fifty-seven routes are under
@@ -254,7 +236,36 @@ person believes their data was exported or backed up.
 project rather than waiting for a phase to own it.**
 That is rule 5.
 
-- [ ] **Step 2b: Record findings referred here by other projects**
+- [ ] **Step 2b: Settle the notification subsystem — D43**
+
+Project 18 is blocked on this and says so. It is a **live, mounted feature**, so it belongs here rather than there. Three decisions, all recorded in section C:
+
+- **The module.** `/api/notification` is 15 controllers plus a queue, a delivery service, a grouper, a rule engine, digest generation and templates — roughly 1,500 lines. **Nothing outside it calls `lib/notifications.ts`**: not task assignment, not comments, not invites. It is wired to itself. Adopt it or replace it, and read it before assuming scaffolding written for a feature nobody wired is a head start.
+- **The three email services.** `services/email/email-service.ts`, `services/email-service.ts` (real nodemailer, used by workspace invites) and `notification/services/email-service.ts` (simulated — production returns `false` with the implementation in a comment block). Exactly one survives. Name it.
+- **The seeded rows.** `notifications` holds 2,872 rows; ~2,838 are nine evenly-sized buckets written by `seeds/08-analytics.ts` inside one 30-day window, two of them (`achievement_unlocked`, `kudos_received`) belonging to the team-awareness gamification this program deleted. Only `workspace` (33) and `time-entry` (1) are organic. **This is the same object as the 2,219 seeded time entries** and should be decided the same way.
+
+Verify the counts before deciding rather than trusting the numbers above — they were taken on one machine on 2026-08-29:
+
+```bash
+psql "$DATABASE_URL" -c "select type, count(*), min(created_at)::date, max(created_at)::date from notifications group by 1 order by 2 desc;"
+```
+
+**This decision is entangled with Task 1 and with Project 4.** Project 4's inventory found that `digest-generator` and `notification-grouper` both reference the `kudos` table — so deleting the team-awareness services and deciding the notification module are the *same* decision viewed twice, and doing them in two passes is how one of them ends up referencing something the other dropped. Settle both here.
+
+Also record that **three cron schedulers start on every boot** (`index.ts` — digest, alert rules, scheduled reports; D39). Whether they keep running is part of this decision, and a scheduler that runs while its delivery path returns `false` is worse than no scheduler.
+
+- [ ] **Step 2c: Settle `smart-profile` and `user_availability` — Project 7 is blocked on it**
+
+Project 7 §3 says availability "is not this project's to own — it belongs to the `smart-profile` cluster, whose fate **Project 0's inventory decides**", and its §9 calls an unresolved answer "a blocker, not a detail". **This plan did not mention either name.** Deciding it here is the whole of that dependency.
+
+- `apps/api/src/routes/smart-profile.ts` is mounted at `/api/smart-profile` (`index.ts:308`) — a live route, so it belongs in section C like any other.
+- `user_availability` holds **zero rows**, and carries `timezone`, `working_hours_start`, `working_hours_end`, `working_days` — the right shape for Project 7, never populated.
+
+**Adopt or replace, and say which.** Project 7 computes available time from a declared working pattern, so if this table is cut, that project must create its own and its plan needs to say so. If it is kept, someone must own the screen that fills it in — a table with the right shape and no way to enter data is how it got to zero rows.
+
+Also note the constraint Project 7 depends on: **a person with no pattern reads `unknown`, never 40 hours.** Whichever way this decision goes, that must survive it.
+
+- [ ] **Step 2d: Record findings referred here by other projects**
 
 Other projects hand this inventory weaknesses they found
 but deliberately did not widen their own scope to fix.
@@ -277,6 +288,26 @@ Currently referred here:
   `void location.pathname.includes("dashboard");`
   computes a value and discards it. Harmless, and a
   sign the guard has been edited without being reread.
+- **`attachments` holds zero rows and `comment_id` has
+  no foreign key** (D44). Three projects build on this
+  table on the strength of "it has a write path", which
+  is true of the code and untrue of the data. Project 4
+  adds the FK; **exercise the upload path once** and
+  record whether it works, because a fourth project
+  assuming it does is how this list gets longer.
+- **`file_comments` survives in the database** while the
+  dead-surface inventory ruled the `files` subsystem
+  deleted. Confirm it goes with the rest, and that
+  nothing has since begun joining to it.
+
+**A note on where these come from.** Reviewing the specs
+against each other found that most of this program's
+defects are **seams** — an obligation one document
+assumed another held. This step is the only mechanism
+the program has for catching them, so a referral
+recorded here and left undecided is worse than one never
+made: it reads as handled. **Every entry gets a verdict
+before Task 3 is complete.**
 
 - [ ] **Step 3: Check every decision against a named phase**
 
