@@ -324,6 +324,8 @@ with four amendments from the dead-surface inventory:
 | D10 | **Time entry supports both timer and manual duration** | The timer is more accurate; the manual path is what stops people inventing timings after the fact |
 | D11 | **Cost rates give margin visibility only — no payables** | What you owe a subcontractor is an accounting concern; adding a second money object would breach the track-and-export line (D2) |
 | D12 | **Invoice numbers: per workspace, annual reset, gapless, allocated at issue** | Cannot be changed once invoices exist; see §8a |
+| D13 | **Rounding applied per invoice line, ceiling, default none; actual never destroyed** | Per-entry ceiling inflates a fragmented day 3.75×; actual hours are needed for utilisation and for answering a client; see §8b |
+| D14 | **`duration` → `duration_seconds`; money in integer minor units** | A timer yields seconds, and an undocumented unit beside a neighbour marked `// in days` is a 60× error waiting to happen |
 
 ## 8. Open questions
 
@@ -331,10 +333,6 @@ The four questions this document opened are resolved as D8–D11 above.
 These replaced them, and are Project 2 / 3 spec detail rather than
 program-level forks:
 
-- **Billing increments.** Bill actual minutes, or round each entry up to a
-  6- or 15-minute increment? Rounding is standard agency practice and
-  materially changes revenue, so it belongs on the engagement next to the
-  rate — but it must be visible to the client on the invoice, not silent.
 - **Project 3 invoices unapproved time.** Timesheet approval is Project 5,
   so between them an invoice is generated from time nobody signed off.
   That is correct for a freelancer billing their own hours and wrong for
@@ -436,6 +434,88 @@ lock is ever bypassed, the write fails rather than duplicating a number.
 - Voiding leaves the number present and the sequence unbroken.
 - The first invoice of a new year starts at the configured start,
   and the previous year's sequence is untouched.
+
+
+---
+
+## 8b. Billing increments — settled
+
+Settled with §8a because it lands on the engagement schema Project 1
+defines, and on `time_entries` in Project 2.
+
+### The rule
+
+**Actual time is never rounded at write time.** Rounding is a transform
+applied when an **invoice line** is built: sum the actual seconds in the
+line, then round **up** to the engagement's increment. New engagements
+default to **no rounding**.
+
+### Why the line, not the entry
+
+Ten entries of four minutes — a morning of small fixes:
+
+| Policy | Billed | Multiplier |
+|---|---|---|
+| No rounding | 40 min | 1.0× |
+| Ceiling to 6 min, per entry | 60 min | 1.5× |
+| Ceiling to 15 min, per entry | 150 min | **3.75×** |
+| Sum the line, then ceil to 15 | 45 min | 1.125× |
+
+Per-entry rounding is standard practice and is also what clients
+dispute hardest, because the inflation is invisible until they add it
+up. **Where the rounding is applied matters more than the increment
+chosen.** Rounding the line keeps increments available as a commercial
+term without turning a fragmented morning into a 3.75× bill.
+
+### Why actual is preserved
+
+1. Utilisation and capacity (Project 7) need real hours, not billed
+   ones — an agency rounding to 15 minutes would otherwise report
+   fictional utilisation.
+2. A policy agreed in March must not rewrite what February was worth.
+   Same principle as stamping rates at write time (D6).
+3. A client querying a line needs someone able to say what actually
+   happened.
+
+### Storage
+
+`time_entries.duration` is an integer in **minutes**, undocumented —
+while `estimated_duration` two lines below carries `// in days`. One
+schema, one word, two units, neither enforced. In a billing system
+that is how a 60× error happens.
+
+**Move to seconds and document it.** A start/stop timer yields
+seconds; storing minutes forces a lossy round at write time, before
+any billing policy has been consulted. The 2,219 existing rows are
+seed data due for purging, so the migration is nearly free now and
+never will be again.
+
+- Column renamed `duration_seconds`, so no existing call site keeps
+  compiling against a changed meaning. A rename that breaks the build
+  is safer than a unit change that does not.
+- Money is stored in minor units (integer cents), never floats.
+
+### Where the policy lives
+
+`engagements.rounding_increment_minutes` (`0` = none, `6`, `15`, …),
+with a workspace default. Contractual, so it sits beside the rate.
+
+### On the invoice
+
+The line shows billed time. Rounding is **never silent**: where a line
+was rounded, the invoice states the increment applied, and the entry
+detail can always show actual against billed.
+
+### Tests this requires
+
+- Ten 4-minute entries on one line, 15-minute increment → 45 minutes,
+  not 150. This is the whole decision in one assertion.
+- `0` increment bills exact actual time.
+- Actual seconds are unchanged by invoice generation — assert the
+  entries after billing.
+- An engagement whose increment changes after invoicing does not alter
+  already-issued lines.
+- Utilisation reporting uses actual, never billed.
 
 
 ## 9. How the rest of this gets written
