@@ -757,8 +757,10 @@ gains a `timezone` column in Project 1.
 
 ## 9. State — 2026-08-29
 
-In build order. Every project has a spec, a plan and a
-UX section.
+In build order. Every project has a spec and a UX
+section; those marked *spec only* deliberately have no
+implementation plan yet, for the reason given below the
+table.
 
 | # | Project | Plan | Executed |
 |---|---|---|---|
@@ -777,10 +779,13 @@ UX section.
 | 9 | Client portal & approvals | 8 tasks | — |
 | 10 | Custom fields & saved views | 7 tasks | — |
 | 11 | Expenses | 7 tasks | — |
+| 16 | Deliverable versions | *spec only* | — |
+| 17 | Recurring work | *spec only* | — |
 | 15 | Import | 6 tasks | *unscheduled* |
 | 13 | Accounts & subscriptions | 8 tasks | **deferred (D31)** |
 
-**Everything is planned. Almost nothing is built.**
+**Sixteen of nineteen are planned. Almost nothing is
+built.**
 Executed: Project 1's money helpers and its three
 tables.
 
