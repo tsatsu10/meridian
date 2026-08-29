@@ -54,8 +54,9 @@ worst failure this feature can produce.
 - **Sprints/iterations** — wrong abstraction for agencies; deliberately dropped
 - **Threaded replies** — flat thread first; `parent_comment_id` can be added
   later without touching existing rows
-- **Client-facing UI** — `visibility='client'` is *write-only* this project
-  (see §9)
+- **Client portal** — no `clients` entity, project→client link, external
+  invite flow, or client-facing shell. A real client login *can* read
+  client-visible comments (added to the plan as Phase C2); see §9
 - Custom fields, saved views, billable rates — Project 3
 
 ### Roadmap
@@ -419,7 +420,14 @@ does not jump if the reader has scrolled up.
 
 ## 9. Known limitation, stated deliberately
 
-**`visibility='client'` is write-only when this project ships.**
+**A client can read, but there is no portal.**
+
+*Revised 2026-08-29: this section originally recorded `visibility='client'`
+as write-only. A thin client read path was added to the plan as Phase C2 —
+the client role now gets the three permissions the workspace → project →
+task path requires, and `client-boundary.integration.test.ts` proves over
+HTTP that a real client session sees client comments and nothing else.
+The reasoning below explains what is still missing.*
 
 Staff can mark a comment client-visible. No client can read it yet, because the
 `client` role holds no task-view permission and its only project permission is
@@ -429,9 +437,11 @@ from near-zero and deciding how a client links to a project. `canCreateFeedback`
 already exists in the matrix, unchecked; it is the natural key for "a client may
 comment".
 
-This limitation is recorded here so nobody later mistakes a write-only flag for
-a shipped client-facing feature — which is exactly the class of bug this
-project exists to eliminate.
+What remains for Project 2: a `clients` entity, the project→client link, an
+external invite flow, and a client-facing shell that does not simply hide the
+staff navigation. This is recorded so nobody mistakes "a client can log in and
+read a comment" for "the client portal shipped" — exactly the class of
+overclaim this project exists to eliminate.
 
 ---
 

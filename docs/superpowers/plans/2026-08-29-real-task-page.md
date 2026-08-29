@@ -443,9 +443,10 @@ Place these after the `tasks` table definition (near line 365) so related tables
  * column in the WHERE clause - never in a response mapper - so internal rows
  * are never selected for an external user in the first place.
  *
- * NOTE: as of this commit `visibility = 'client'` is WRITE-ONLY. The client
- * role holds no task-view permission, so no client can read these yet. See
- * docs/superpowers/specs/2026-08-29-real-task-page-design.md section 9.
+ * NOTE: when this table is added the client role still holds no task-view
+ * permission, so nothing can read a client-visible row. Phase C2 (Task 15b)
+ * grants that permission and Task 15c proves the boundary over HTTP. Until
+ * those land, treat `visibility = 'client'` as write-only.
  *
  * author_id references users.id, not users.email: 19 tables already use the
  * email as an FK target and none are deferrable, so any email change breaks
@@ -2078,6 +2079,356 @@ inherit their comment's visibility; task-level files are internal by default."
 
 ---
 
+# Phase C2 — Thin client read path
+
+Not a portal. Just enough that a real `client` login can reach a task and see
+the client-visible half of its conversation — so the visibility boundary is
+exercised by an actual external session rather than only by tests calling
+`listComments({ role: "client" })`.
+
+A boundary that is never crossed in anger is a boundary you do not yet know
+works.
+
+**Still out of scope:** a `clients` entity, the project→client link, an
+external invite flow, and a client-facing UI shell. Those remain Project 2.
+
+---
+
+### Task 15b: Give `client` a real, scoped permission set
+
+Today `client` holds three permissions, and the only one touching projects —
+`canViewPublicProjects` — is checked by no code and gates a `projects.is_public`
+column that does not exist. A client login therefore cannot reach a task at all.
+
+**Files:**
+- Modify: `apps/api/src/constants/rbac.ts`
+- Modify: `apps/web/src/lib/permissions/backend-matrix.generated.ts` (regenerate)
+- Test: `apps/api/src/constants/__tests__/role-coherence.test.ts`
+
+**Interfaces:**
+- Consumes: the five-role set (Task 6)
+- Produces: `client` holding `canViewWorkspace`, `canViewProjects`, `canViewTasks`, `canCreateComments`, `canViewReports`, `canCreateFeedback`
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+describe("client role", () => {
+  /**
+   * The workspace -> project -> task path is gated on canViewWorkspace,
+   * canViewProjects and canViewTasks (verified against workspace/index.ts,
+   * project/index.ts and task/index.ts). A client missing any one of them
+   * cannot reach the comment thread that exists for them.
+   */
+  it("can traverse workspace -> project -> task", () => {
+    for (const perm of ["canViewWorkspace", "canViewProjects", "canViewTasks"]) {
+      expect(ROLE_PERMISSIONS.client[perm]).toBe(true);
+    }
+  });
+
+  it("can comment", () => {
+    expect(ROLE_PERMISSIONS.client.canCreateComments).toBe(true);
+  });
+
+  it("cannot create, update or delete tasks", () => {
+    for (const perm of [
+      "canCreateTasks",
+      "canUpdateTasks",
+      "canDeleteTasks",
+      "canAssignTasks",
+    ]) {
+      expect(ROLE_PERMISSIONS.client[perm]).toBeFalsy();
+    }
+  });
+
+  it("cannot manage anything", () => {
+    for (const perm of [
+      "canManageWorkspace",
+      "canManageWorkspaceSettings",
+      "canManageRoles",
+      "canInviteUsers",
+      "canManageProject",
+    ]) {
+      expect(ROLE_PERMISSIONS.client[perm]).toBeFalsy();
+    }
+  });
+
+  it("has no reference to the dead canViewPublicProjects key", () => {
+    // Checked by no code, and gates a projects.is_public column that does
+    // not exist. Keeping it would leave a decorative permission in a role
+    // we are making real.
+    for (const role of Object.keys(ROLE_PERMISSIONS)) {
+      expect(ROLE_PERMISSIONS[role]).not.toHaveProperty("canViewPublicProjects");
+    }
+  });
+});
+```
+
+- [ ] **Step 2: Run and confirm failure**
+
+Run: `cd apps/api && npx vitest run src/constants/__tests__/role-coherence.test.ts`
+Expected: **FAIL** on the traversal, comment, and dead-key cases.
+
+- [ ] **Step 3: Rewrite the client block**
+
+```typescript
+  /**
+   * External customer. Scoped by role assignment like every other role: a
+   * client sees only the workspaces and projects they are assigned to, and
+   * within a task only the comments marked visibility='client'.
+   *
+   * Deliberately absent: every create/update/delete on tasks, and every
+   * manage-* permission. A client participates in a conversation; they do
+   * not move work.
+   */
+  client: {
+    canViewWorkspace: true,
+    canViewProjects: true,
+    canViewTasks: true,
+    canCreateComments: true,
+    canViewReports: true,
+    canCreateFeedback: true,
+  },
+```
+
+Then delete `canViewPublicProjects` from every role that still declares it —
+`guest`, `contractor`, and `workspace-manager` (`stakeholder` is already gone
+via Task 6).
+
+- [ ] **Step 4: Sanity-check the blast radius of granting canViewTasks**
+
+Run: `cd apps/api && grep -rn '"canViewTasks"' src --include=*.ts | grep -v test | grep -v constants`
+
+Read every hit. Confirm each is scoped by workspace or project — a client must
+not gain a workspace-wide or instance-wide task read. If any call site checks
+`canViewTasks` without a project or workspace scope, **stop**: that is a leak,
+and it must be scoped before this grant lands.
+
+- [ ] **Step 5: Regenerate the mirror and run the suites**
+
+Run:
+```bash
+cd apps/api && npx vitest run src/constants/__tests__/ && npm run typecheck
+```
+Expected: `frontend-permission-parity.test.ts` passes after regenerating
+`apps/web/src/lib/permissions/backend-matrix.generated.ts`.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add -A
+git commit -m "feat(rbac): give the client role a real scoped permission set
+
+A client could not reach a task: its only project permission was
+canViewPublicProjects, which no code checks and which gates a
+projects.is_public column that does not exist. Grants the three permissions
+the workspace -> project -> task path actually requires, plus commenting,
+and removes the dead key everywhere."
+```
+
+---
+
+### Task 15c: Prove the boundary with a real client session
+
+Every visibility test so far calls the controller directly. This one goes
+through the HTTP routes as an authenticated client user, which is the only way
+to catch a gap between the permission layer and the query layer.
+
+**Files:**
+- Test: `apps/api/src/task-comments/__tests__/client-boundary.integration.test.ts`
+
+**Interfaces:**
+- Consumes: Tasks 8, 9, 15, 15b
+
+- [ ] **Step 1: Write the failing test**
+
+Build a fixture with a workspace, a project, a task, a `member` (staff) and a
+`client` user with a real role assignment, one internal comment, one client
+comment, and one attachment on each. Then drive the **routes**, not the
+controllers:
+
+```typescript
+it("lets a client read the task", async () => {
+  const res = await app.request(`/api/tasks/${taskId}`, {}, clientSession);
+  expect(res.status).toBe(200);
+});
+
+it("shows a client only the client-visible comments", async () => {
+  const res = await app.request(
+    `/api/task-comments?taskId=${taskId}`, {}, clientSession,
+  );
+  const body = await res.json();
+  expect(body.map((c) => c.body)).toEqual(["client update"]);
+  // The internal text must not appear anywhere in the payload - not in a
+  // field the mapper blanked, not in an author record, nowhere.
+  expect(JSON.stringify(body)).not.toContain("internal remark");
+});
+
+it("forces a client's own comment to client visibility", async () => {
+  const res = await app.request(`/api/task-comments`, {
+    method: "POST",
+    body: JSON.stringify({ taskId, body: "from the client", visibility: "internal" }),
+    headers: { "Content-Type": "application/json" },
+  }, clientSession);
+  expect((await res.json()).visibility).toBe("client");
+});
+
+it("hides internal attachments from a client", async () => {
+  const res = await app.request(`/api/attachment?taskId=${taskId}`, {}, clientSession);
+  const names = (await res.json()).map((a) => a.fileName);
+  expect(names).toContain("deliverable.pdf");
+  expect(names).not.toContain("internal-notes.pdf");
+});
+
+it("refuses to let a client modify the task", async () => {
+  for (const [method, path] of [
+    ["PATCH", `/api/tasks/${taskId}`],
+    ["DELETE", `/api/tasks/${taskId}`],
+  ]) {
+    const res = await app.request(path, { method }, clientSession);
+    expect(res.status).toBe(403);
+  }
+});
+
+it("refuses a client access to a workspace they are not assigned to", async () => {
+  const res = await app.request(`/api/workspaces/${otherWorkspaceId}`, {}, clientSession);
+  expect(res.status).toBe(403);
+});
+
+it("never notifies a client about an internal comment", async () => {
+  // staff posts internal while the client watches the task
+  const rows = await db.select().from(notificationTable)
+    .where(eq(notificationTable.userId, clientUserId));
+  expect(rows).toHaveLength(0);
+});
+```
+
+- [ ] **Step 2: Run and confirm failure**
+
+Run: `cd apps/api && npx vitest run src/task-comments/__tests__/client-boundary.integration.test.ts`
+
+- [ ] **Step 3: Fix whatever it catches**
+
+Do not weaken the test to make it pass. Each assertion encodes a promise made
+to a paying customer's data. If the last case fails, the notification filter in
+Task 13 is not consulting the same helper the reads use — fix that, not the
+expectation.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add -A
+git commit -m "test(comments): prove the client boundary over HTTP
+
+Drives the real routes as an authenticated client session rather than
+calling controllers, which is the only way to catch a gap between the
+permission layer and the query layer."
+```
+
+---
+
+### Task 15d: Hide internal navigation from external users
+
+Granting a client the ability to log in and reach a task means they now render
+the staff shell. Without this, a client sees nav entries for Security, Audit,
+RBAC and Settings — they would 403 on click, but the *existence* of those
+entries tells an external party about your internal structure, and an entry
+that always fails is the fabricated-UI problem this project exists to remove.
+
+**Files:**
+- Modify: `apps/web/src/components/navigation/unified-navigation-config.tsx`
+- Test: `apps/web/src/components/navigation/__tests__/external-user-navigation.test.tsx`
+
+**Interfaces:**
+- Consumes: `client` permission set (Task 15b)
+- Produces: `useDashboardNavigation`, `useUtilityNavigation`, `useSettingsNavigation` all filtered by the caller's permissions
+
+- [ ] **Step 1: Write the failing test**
+
+```typescript
+/**
+ * NavigationItem already carries an optional `permissions` field. The gap is
+ * that items either do not declare one, or the render does not filter on it.
+ */
+const INTERNAL_ONLY = [
+  "security", "audit", "audit-logs", "rbac", "roles-unified",
+  "team-management", "workspace-settings", "data-management", "api",
+];
+
+it("offers a client no internal navigation", () => {
+  const { result } = renderHook(() => useDashboardNavigation(), {
+    wrapper: withRole("client"),
+  });
+  const ids = result.current.map((i) => i.id);
+  for (const forbidden of INTERNAL_ONLY) {
+    expect(ids).not.toContain(forbidden);
+  }
+});
+
+it("still offers a client their projects and tasks", () => {
+  const { result } = renderHook(() => useDashboardNavigation(), {
+    wrapper: withRole("client"),
+  });
+  const ids = result.current.map((i) => i.id);
+  expect(ids).toEqual(expect.arrayContaining(["projects"]));
+});
+
+it("offers a workspace-manager the full set", () => {
+  const { result } = renderHook(() => useDashboardNavigation(), {
+    wrapper: withRole("workspace-manager"),
+  });
+  expect(result.current.map((i) => i.id)).toEqual(
+    expect.arrayContaining(["security", "projects"]),
+  );
+});
+
+it("declares a permission on every navigation item", () => {
+  // An item with no `permissions` is visible to everyone by default, which
+  // is the failure mode this test exists to prevent. Fail closed instead:
+  // every item states who it is for.
+  const { result } = renderHook(() => useDashboardNavigation(), {
+    wrapper: withRole("workspace-manager"),
+  });
+  const undeclared = result.current
+    .filter((i) => !i.permissions || i.permissions.length === 0)
+    .map((i) => i.id);
+  expect(undeclared).toEqual([]);
+});
+```
+
+- [ ] **Step 2: Run and confirm failure**
+
+Run: `cd apps/web && npx vitest run src/components/navigation/`
+Expected: **FAIL** — internal items appear for a client, and several items
+declare no permission.
+
+- [ ] **Step 3: Declare permissions on every item and filter**
+
+Give each `NavigationItem` a `permissions` entry, then filter each of the three
+hooks by the caller's permissions before returning. Items with no declared
+permission must be **excluded**, not included — the default has to be closed,
+because a new nav item added later will otherwise be visible to clients by
+omission.
+
+- [ ] **Step 4: Verify by hand**
+
+Sign in as a client fixture user. Confirm the sidebar shows only what they can
+actually open, and that every visible entry leads somewhere that returns 200 —
+no entry that exists only to 403.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A
+git commit -m "feat(web): filter navigation by permission, fail closed
+
+A client can now log in and reach a task, so they render the staff shell.
+Items with no declared permission are excluded rather than shown, so a nav
+entry added later is not visible to external users by omission."
+```
+
+---
+---
+
 # Phase D — Web
 
 The engineering risk in Phase C was data leakage. **The risk in Phase D is a human posting to the wrong audience.** These are different problems, and no amount of server correctness solves the second one.
@@ -2746,7 +3097,7 @@ Start the API and web, sign in as `admin@meridian.app` / `demo123`, open any tas
 
 - [ ] **Step 3: Record the known limitation in the code**
 
-Confirm the comment block on `taskComments.visibility` in `schema.ts` still states that `visibility='client'` is **write-only** until Project 2, and why. This is the safeguard against a future reader mistaking a write-only flag for a shipped client-facing feature — exactly the class of bug this project exists to eliminate.
+Update the comment block on `taskComments.visibility` in `schema.ts`: Phase C2 has landed, so the flag is no longer write-only — a real client login reads it, proven by `client-boundary.integration.test.ts`. State what is still absent instead: no `clients` entity, no project→client link, no external invite flow, no client-facing shell. The point of the comment is unchanged — a future reader must not mistake the scope of what shipped.
 
 - [ ] **Step 4: Commit**
 
@@ -2754,8 +3105,9 @@ Confirm the comment block on `taskComments.visibility` in `schema.ts` still stat
 git add -A
 git commit -m "docs: mark the real-task-page spec as shipped
 
-Records that visibility='client' remains write-only until the client
-permission set is built in Project 2."
+Records that a real client login now reads client-visible comments, and
+that the portal itself - clients entity, invite flow, client shell - is
+still Project 2."
 ```
 
 ---
@@ -2767,7 +3119,7 @@ permission set is built in Project 2."
 3. The duplicate-`pgTable` guard exists and passes.
 4. Comments, mentions, watchers, notifications and files work end-to-end for staff, with visibility enforced in the query layer and covered by real-Postgres tests.
 5. Every empty state tells the truth, and no state invites an impossible action.
-6. The write-only limitation on `visibility='client'` is recorded in the schema.
+6. A real `client` session reads client-visible comments and nothing else, proven over HTTP; the remaining portal scope is recorded in the schema comment.
 
 ## Not in this plan
 
