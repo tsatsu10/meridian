@@ -38,6 +38,14 @@ Every task's requirements implicitly include this section.
 - **Test commands:** API `cd apps/api && npm run test:run`; web `cd apps/web && npm run test:run`.
 - **Typecheck:** API `cd apps/api && npm run typecheck`. Web **must** use `npx tsc -p tsconfig.app.json --noEmit` — a bare `tsc --noEmit` in `apps/web` checks zero files.
 - **Schema changes:** add to `apps/api/src/database/schema.ts`, then `cd apps/api && npm run db:push`. Destructive changes (DROP) go in `apps/api/drizzle/manual/NNNN_*.sql`, applied by `npm run db:migrate:manual`, and must be idempotent.
+- **Branch:** this work lands on a **new branch cut from `main`**, not on
+  `feat/aurora-auth-surface` (133 commits ahead and unmerged). Cherry-pick the
+  spec and plan commits across. Expect one rebase where aurora's custom-roles
+  work and this plan's role reduction both touch `constants/rbac.ts`.
+- **Two steps are gated on explicit human approval and must not run
+  unattended** — Task 4 (drops four tables) and Task 6 Step 4 (rewrites 35
+  role rows). Stop, show the exact SQL and the `pg_dump` output, and wait for
+  a yes. Do not infer approval from approval of the surrounding task.
 - **Commit after every task.** Do not batch.
 
 ---
@@ -54,6 +62,11 @@ every task below assumes the reduced set.
 | `member` | Staff doing the work | 7 |
 | `contractor` | Freelancer, limited to assigned tasks | 3 |
 | `client` | The external customer | 3 |
+
+`contractor` is kept deliberately despite zero live rows: "can see and update
+only assigned work" is a shape no other role covers, agencies run on
+freelancers, and it costs one matrix entry now against designing it under
+pressure later. It is the one speculative keep in this list.
 
 **Removed:** `department-head` (departments are an enterprise construct;
 agencies have disciplines), `team-lead` (duplicates project-manager without a
@@ -340,6 +353,9 @@ it is about to become the source of the task activity feed."
 
 **Interfaces:**
 - Consumes: Task 2 (nothing references these tables any more)
+
+> 🛑 **APPROVAL GATE.** This task drops four tables. Present the SQL and the
+> row counts, then stop and wait for an explicit yes before Step 2.
 
 - [ ] **Step 1: Write the migration**
 
@@ -702,7 +718,10 @@ UPDATE role_assignment SET role = 'client'
   WHERE role IN ('project-viewer', 'workspace-viewer', 'stakeholder', 'guest');
 ```
 
-- [ ] **Step 5: Back up, then apply**
+- [ ] **Step 5: Back up, then STOP for approval, then apply**
+
+> 🛑 **APPROVAL GATE.** Take the dump, show its path and the current role
+> distribution, and wait for an explicit yes before running the migration.
 
 ```bash
 cd apps/api
