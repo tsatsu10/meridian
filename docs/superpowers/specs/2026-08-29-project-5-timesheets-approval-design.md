@@ -92,12 +92,18 @@ behaviours are correct for their audience.
 Project 1 states this and this spec did not: a
 permission goes into the backend matrix **and the
 generated web mirror**, guarded by
-`frontend-permission-parity.test.ts`. Adding it in one
-place fails that test; adding it in neither means the
-UI offers an action the server refuses, which is the
-over-permissive direction the parity test exists to
-catch. `PermissionAction` is `string`, so a misspelling
-compiles and simply never grants anything.
+`frontend-permission-parity.test.ts`. **Backend only**
+leaves an approver who cannot see the button;
+**mirror only** shows a button the server refuses,
+which is the over-permissive direction the parity test
+exists to catch. **Neither** is quieter and worse: the
+key checks false everywhere, no button renders, no test
+fails, and approval simply does not exist — which looks
+exactly like the feature not being built yet.
+
+`PermissionAction` is `string`, so a misspelling
+compiles and lands you in that third case without an
+error anywhere.
 
 **Nobody approves their own time.** A project manager
 submitting their own week needs someone else to approve it,

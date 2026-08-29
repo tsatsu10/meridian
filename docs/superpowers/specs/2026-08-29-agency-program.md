@@ -726,7 +726,13 @@ became decisions.
 6. **Backups.** The moment invoices exist this is a system of
    record. Operational, not a project, but unowned today.
 7. **Financial audit trail.** `audit_log` already exists with
-   2,299 rows and a working route. Rate changes, invoice voids
+   **~2,300 rows** and a working route (`/api/audit`, mounted at
+   `index.ts:291`) — both verified. The count was written as
+   "2,299" and is **2,342** a month later, which is the point:
+   **a growing row count in a spec is a timestamp, not a fact.**
+   Write zero-row claims exactly, since zero is a finding; write
+   growing ones approximately, or the next reader treats a stale
+   number as a discrepancy worth investigating. Rate changes, invoice voids
    and currency changes are exactly the events one must later
    explain to a client or an accountant — Project 6 should write
    to it rather than a new table.
