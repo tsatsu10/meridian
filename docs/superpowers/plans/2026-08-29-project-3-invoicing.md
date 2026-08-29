@@ -211,13 +211,20 @@ CREATE TABLE IF NOT EXISTS invoice_lines (
   -- hour | fixed
   unit          text NOT NULL DEFAULT 'hour',
 
-  -- EN 16931 needs a VAT category (BT-151) and rate per
-  -- line. Stored and printed, NEVER calculated - D2 holds,
-  -- and a tax engine is not in this product. Capturing the
-  -- field now is a column; adding it after a year of
-  -- invoices is a migration plus re-issues.
+  -- Tax per line. EN 16931 needs a category (BT-151) and
+  -- rate; Ghana needs VAT plus levies. Stored AND
+  -- calculated (D33, revising D2): where every VAT-
+  -- registered business must issue a compliant invoice,
+  -- one that cannot state its tax is not an invoice.
   vat_category  text,
-  vat_rate      integer,          -- basis points, e.g. 2000 = 20%
+  vat_rate      integer,          -- basis points, e.g. 1500 = 15%
+  vat_amount    integer,          -- minor units, computed at issue
+  -- Ghana adds NHIL 2.5% and GETFund 2.5% beside VAT.
+  -- A jsonb of {name, rate_bp, amount} rather than two
+  -- named columns: the next jurisdiction has different
+  -- levies, and D32 says localise the rules, not the
+  -- data model.
+  levies        jsonb NOT NULL DEFAULT '[]'::jsonb,
 
   created_at    timestamptz NOT NULL DEFAULT now()
 );
@@ -327,6 +334,17 @@ deferred here."
 
 **Interfaces:**
 - Produces: `allocateNumber(tx, { workspaceId, year }): Promise<string>` — **takes a transaction**, never opens its own
+
+> **Keep this swappable (D33).** Under a clearance regime
+> the tax authority validates — and in some cases
+> assigns — the identifier at issue. The local counter is
+> correct where nobody else numbers the invoice, and it
+> must be reachable through a seam the issuing
+> transaction calls, rather than inlined into it, so a
+> `GraClearanceNumberer` can take its place without
+> touching §Task 5. **Size that work only after
+> verifying GRA's current technical requirements
+> directly.**
 
 > **Which year.** The calendar year of the issue instant
 > **in the workspace's timezone** (D19), via

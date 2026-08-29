@@ -14,19 +14,39 @@ time → issued invoice → marked paid** without leaving
 Meridian, and one customer segment is served rather than
 half-served.
 
-## 2. Track and export, not accounting (D2)
+## 2. Track and export — revised 2026-08-29
 
 In scope: the invoice as a **record of what is owed**, built
-from real time, numbered correctly, rendered, and exported.
+from real time, numbered correctly, **carrying its tax**,
+rendered, and exported.
 
-Out: tax calculation, payment reconciliation, dunning,
-part-payments, credit notes, multi-currency conversion,
-and a payments ledger. `status` is set by a human, never
-derived from a webhook.
+Out: dunning, credit notes, multi-currency conversion, and a
+payments *ledger*.
 
-**Meridian is not the system of record for money received.**
-It is the system of record for money *earned*. Saying that
-plainly is what keeps this project finishable.
+### Two things moved in, and one moved out of reach
+
+**VAT calculation is now in scope (D33).** The original "no
+tax engine" was reasoned from a market where an agency's
+accounting system issues the compliant document. Where VAT
+is 15% plus a 2.5% NHIL and a 2.5% GETFund levy and every
+VAT-registered business must issue a compliant invoice, an
+invoice that cannot state its tax is not an invoice.
+
+**Payment is now in scope, but not here (D30).** Project 14
+adds a rail-agnostic payment object against these invoices.
+This project's `status` is still set by a human; Project 14
+is what lets a webhook set it.
+
+**GRA e-VAT clearance is explicitly Phase 2 (D33).** Ghana's
+regime validates an invoice *before* it is issued, from a
+certified system — a synchronous third-party call inside
+§4's transaction, plus a certification process. **Its size is
+unknown until GRA's current technical requirements are
+verified directly, and no date should be set before that.**
+
+What this project owes that future: **capture the tax fields,
+and keep number allocation swappable**, so a clearance step
+slots in without a migration or a re-issue.
 
 ---
 

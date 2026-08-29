@@ -149,12 +149,23 @@ Eleven projects. Each produces working, shippable software.
 | 10 | Custom fields & saved views | Adapts to how a team works | both |
 | 11 | Expenses & pass-through costs | Complete billable picture | both |
 | 12 | **Proposals & contracts** | **Quote → accept → engagement, with e-sign** | both |
-| 13 | **Accounts, subscriptions & seats** | Meridian's own SaaS billing | — |
+| 13 | **Accounts, subscriptions & seats** | Meridian's own SaaS billing | **deferred (D31)** |
+| 14 | **Invoice payments** | A client pays, and the invoice knows | both |
 
-**Build order:** 0, 1, 2, **12**, 3, 4, 5, 6, 7, 8, 9, 10, 11.
-Project 13 sits outside the product and lands whenever billing is
-switched on. IDs are stable identity, not sequence — Projects 1 and 4
-already have written plans that reference their numbers.
+**Build order:** 0, 1, 2, **12**, 3, **14**, 4, 5, 6, 7, 8, 9, 10, 11.
+
+**Project 13 is deferred indefinitely (D31).** The first ten
+customers are invoiced by hand. Stripe does not support Ghana as
+a merchant country, so it is also unbuildable as written for a
+Ghana-registered entity — deferring it defers that question
+rather than answering it. The plan stays written and unscheduled.
+
+**Project 14 follows Project 3 immediately**, because an invoice
+a client cannot pay is half a feature where mobile money is how
+people pay.
+
+IDs are stable identity, not sequence — several written plans
+reference their numbers.
 
 ### Why this order
 
@@ -395,7 +406,11 @@ with four amendments from the dead-surface inventory:
 | # | Decision | Rationale |
 |---|---|---|
 | D1 | **Both freelancers and agencies are customers** | The freelancer product is a strict subset; Projects 1–3 serve it completely with no duplicated work |
-| D2 | **Track and export, not native invoicing** | Tax, reconciliation and dunning are a regulated pit with no end; agencies already own accounting software |
+| D2 | **Track and export, not native invoicing** — ~~no payment reconciliation~~ **superseded in part by D30** | Tax, reconciliation and dunning are a regulated pit with no end; agencies already own accounting software. **Revised 2026-08-29:** the "no payments" half was reasoned from a Western market where an invoice is emailed and paid by bank transfer weeks later. Where a client pays by mobile money against a payment request, collection is a webhook away and refusing it removes the product's most useful daily moment. Tax and dunning stay out; **payments come in (D30)** |
+| D30 | **One rail-agnostic payment object on the invoice; MoMo is its first provider** | Not a MoMo feature. Payment records, partial and over payment, pending/failed/expired, idempotent webhooks, poll-on-read fallback — with card and USD able to plug into the same object without a rewrite, because a Ghanaian agency invoicing a foreign client **bills in USD and cannot pay by MoMo**. "Pay with MoMo" shows only on GHS invoices. Which provider ships first is a question for real users, not for this document |
+| D31 | **Meridian's own billing leaves the critical path** | The first ten customers are invoiced by hand and pay by transfer or MoMo. Stripe does not support Ghana as a merchant country, so Project 13 as written is unbuildable for a Ghana-registered entity — and this defers that question **indefinitely** rather than answering it. Project 13 stays written and unscheduled |
+| D32 | **Localise defaults and tax rules, never the data model** | Currency per client, money in integer minor units, never a bare numeric — already D8 and D14, and they hold. No cedi hardcoded anywhere. The trap being avoided is two compliance regimes at zero customers, which lands hardest on the invoicing engine, the one thing not yet built |
+| D33 | **VAT calculation and a compliant layout are first-slice; GRA e-VAT clearance is Phase 2** | Ghana's E-VAT is a *clearance* model — an invoice is validated by the GRA before issue, from a certified system — so it is a synchronous external dependency inside the issuing transaction, plus an approval process. **Its size is unknown until GRA's current technical requirements are verified directly, and no date should be committed before that.** Project 3 therefore keeps number allocation swappable and captures the VAT fields, so a clearance step can slot in without a migration |
 | D3 | **First slice is client → project → billable time → invoice** | It is the commercial spine and the freelancer MVP at once |
 | D4 | **Dead surface governed by `DEAD_SURFACE_INVENTORY.md`** | It already exists, is method-checked, and its §H decisions are made |
 | D5 | **Delete the six fabricated finance tables** | Outputs of a system that never existed; reviving them would mean fabricating inputs |
