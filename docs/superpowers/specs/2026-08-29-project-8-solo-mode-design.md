@@ -107,13 +107,54 @@ is migrated when it does.
 ## 6. Becoming a team
 
 **Inviting a second person flips the workspace to
-`team`.** That is the whole transition: the invite
-already exists (`accept-invitation` and the
-workspace-invites module are built), and accepting
-one means there is now somebody to coordinate.
+`team`.** That is the whole transition: accepting an
+invite means there is now somebody to coordinate.
 
 The flip is one-way and needs no data change,
 because nothing was ever missing — only hidden.
+
+### The invite flow this depends on does not work
+
+**Correction — the earlier claim here was wrong.** This
+spec said "the invite already exists (`accept-invitation`
+and the workspace-invites module are built)". Verified
+against the codebase, none of that holds:
+
+- **`apps/api/src/workspace/index.ts:111–171` is inside
+  a `/* */` block.** It contains *both* `POST
+  /:id/invite` and `POST /invitations/accept`, disabled
+  with the comment *"pending schema implementation"*.
+- **`controllers/accept-invitation` does not exist.**
+  Its import on line 20 is commented out too.
+- **The live invite module is
+  `apps/api/src/workspace/invites.ts`** — not
+  `workspace-invites/` — and it offers exactly two
+  routes: `/resend` and `/generate-link`. **There is no
+  accept path at all.**
+- **The web ships the other half.**
+  `routes/accept-invitation.tsx` is a complete screen
+  that POSTs to `/api/workspace/invitations/accept`,
+  which returns **404**.
+
+So accepting a workspace invitation is broken today,
+and it is broken in the direction this program cares
+about most: **a finished-looking screen in front of an
+endpoint that is not there.**
+
+**What that means for this project.** Building the
+accept path is **in scope here**, not assumed. It is
+the load-bearing step of the entire solo→team
+transition, and of D35's "invited a colleague"
+milestone — the flip cannot be triggered by a flow that
+404s.
+
+**And do not simply uncomment the block.** Its role
+enum is `["member", "team-lead", "project-manager",
+"department-head"]`, and Project 0 deletes `team-lead`
+and `department-head`. Reviving it verbatim would
+reintroduce two roles the program removed, in a
+validator, where the failure is a rejected invite
+nobody can explain.
 
 ## 6a. UX — the first minute decides
 

@@ -296,6 +296,7 @@ Currently referred here:
   adds the FK; **exercise the upload path once** and
   record whether it works, because a fourth project
   assuming it does is how this list gets longer.
+- **`/accept-invitation` is a finished screen in front of a 404** (D48). `routes/accept-invitation.tsx` POSTs to `/api/workspace/invitations/accept`, and that endpoint is inside a `/* */` block in `workspace/index.ts:111–171`. **This is rule 5 of the honesty pass, not a Project 8 problem** — a user following an invite link today gets a broken page, and Project 8 is many projects away. Decide here whether the screen is hidden now and built there, or built now.
 - **`file_comments` survives in the database** while the
   dead-surface inventory ruled the `files` subsystem
   deleted. Confirm it goes with the rest, and that

@@ -45,7 +45,8 @@
 | File | Change |
 |---|---|
 | `apps/api/src/user/controllers/sign-up.ts` | Create the workspace |
-| `apps/api/src/workspace-invites/*` | Flip to `team` on accept |
+| `apps/api/src/workspace/index.ts` | **Build** `POST /invitations/accept` (lines 111-171 are commented out; the controller it calls does not exist) and flip to `team` there |
+| `apps/api/src/workspace/invites.ts` | The real module — `/resend` and `/generate-link` only, no accept path |
 | `apps/web/src/components/navigation/unified-navigation-config.tsx` | Consult the resolver |
 
 ---
@@ -346,8 +347,10 @@ it("refuses a member the same things in solo mode", async () => {
 
 **Files:**
 - Create: `apps/web/src/routes/dashboard/welcome.tsx`
-- Modify: `apps/api/src/workspace-invites/*` (flip on accept)
-- Test: `apps/web/src/routes/dashboard/__tests__/welcome.test.tsx`, `apps/api/src/workspace-invites/__tests__/flip-to-team.integration.test.ts`
+- Modify: `apps/api/src/workspace/index.ts` — **build** `POST /invitations/accept`, then flip to `team` in it
+- Create: `apps/api/src/workspace/controllers/accept-invitation.ts` — does not exist; line 20's import of it is commented out
+- Note: `apps/api/src/workspace-invites/` **is not a directory**. The module is `apps/api/src/workspace/invites.ts`.
+- Test: `apps/web/src/routes/dashboard/__tests__/welcome.test.tsx`, `apps/api/src/workspace/__tests__/flip-to-team.integration.test.ts`
 
 - [ ] **Step 1: Write the failing test**
 
