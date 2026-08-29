@@ -1,0 +1,136 @@
+# Project 7 — Capacity & Utilisation — Design Spec
+
+**Date:** 2026-08-29
+**Program:** `2026-08-29-agency-program.md` — Project 7
+**Status:** Approved design, pending implementation plan
+
+---
+
+## 1. Why
+
+Project 6 answers *did that work earn money*.
+This one answers **can we take this on, and who is
+drowning** — the two questions an agency owner asks
+before saying yes to a client.
+
+## 2. Two numbers, and they are not the same
+
+**Utilisation** = billable seconds ÷ available
+seconds. *How much of what we pay for is sold.*
+
+**Capacity** = available seconds − committed seconds,
+looking **forward**. *What can we still take.*
+
+Utilisation is history; capacity is a forecast.
+Products that conflate them produce a number that is
+neither, and it is the most common failure in this
+part of the category.
+
+## 3. What "available" means, and why it is not 40
+
+`user_availability` already carries `timezone`,
+`working_hours_start`, `working_hours_end` and
+`working_days` — the right shape, zero rows.
+
+**It is not this project's to own.** It belongs to the
+`smart-profile` cluster (a 250-line service behind
+`/api/smart-profile`), whose fate **Project 0's
+inventory decides**. This project either adopts it or
+replaces it, and that decision is read from the
+inventory rather than made here.
+
+Whichever way: available time comes from a person's
+declared working pattern, in **their own timezone**,
+not from a hardcoded 40-hour week. An agency with a
+four-day-week designer and a part-time bookkeeper
+computes nonsense otherwise.
+
+**Nobody's availability defaults to full time
+silently.** A person with no pattern set is
+`unknown`, not 40 hours — Project 6's rule, applied
+here.
+
+## 4. Utilisation reads actual time, never approval state
+
+An unapproved hour was still worked.
+
+Utilisation that moves when a manager clicks approve
+is measuring the manager, not the work. It reads
+`time_entries` as logged — the same rows, before
+Project 5's workflow touches them.
+
+**Billable ÷ available**, using `is_billable`, never
+`bill_rate`: an hour with no rate set is still
+billable time, and excluding it would flatter the
+number.
+
+## 5. Commitment, and what it is not
+
+Capacity needs to know what a person is **expected**
+to do. There are two honest sources and one dishonest
+one:
+
+- **Assigned tasks with estimates and dates** —
+  `tasks.estimated_hours` exists, and dates exist.
+- **An explicit allocation** — "Ama is on the ACME
+  rebuild, 2 days a week, through March."
+
+The dishonest one is **inferring commitment from past
+time**. It says a busy person will stay busy and a
+free one will stay free, which is exactly backwards
+for planning.
+
+**This project adds explicit allocations**, and reads
+task estimates where they exist. Where neither is
+present, capacity is **unknown for that person** and
+says so.
+
+## 6. Overallocation warns; it never refuses
+
+Booking someone past their capacity is a fact to
+show, not an action to block. Agencies deliberately
+overbook, and a tool that refuses it will be worked
+around within a week — after which its numbers are
+fiction.
+
+## 7. Out of scope
+
+Leave and absence (a real thing, and Project 5's §8
+already declined it). Skills-based matching. Cost
+optimisation and auto-levelling. Hiring forecasts.
+Non-human resources.
+
+## 8. Done means
+
+1. Utilisation is billable ÷ available, per person,
+   team and workspace, over a chosen window.
+2. It does not move when time is approved.
+3. Available time comes from declared working
+   patterns in each person's timezone.
+4. A person with no pattern reads `unknown`, never
+   40 hours.
+5. Allocations can be made and are visible as
+   forward commitment.
+6. Overallocation is shown, never blocked.
+7. Capacity says `unknown` where there is neither an
+   allocation nor an estimate.
+
+## 9. Risks
+
+- **`user_availability`'s ownership is undecided.**
+  This project must not quietly adopt a table another
+  project is deleting. Read Project 0's inventory
+  first; if it is unresolved, that is a blocker, not
+  a detail.
+- **Utilisation is a management number and will be
+  read as a performance measure.** The design's job is
+  to make it *accurate*; how an agency uses it is
+  theirs. But defaulting unknown availability to full
+  time would make a person look idle for a reason
+  that is a missing setting, and that is the
+  product's fault.
+- **Estimates are optional and usually absent.**
+  Capacity built mostly on task estimates will be
+  mostly unknown, which is honest and may be
+  useless. Allocations are the load-bearing source;
+  estimates refine.

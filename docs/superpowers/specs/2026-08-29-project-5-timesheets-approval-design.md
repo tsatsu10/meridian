@@ -1,0 +1,135 @@
+# Project 5 — Timesheets & Approval — Design Spec
+
+**Date:** 2026-08-29
+**Program:** `2026-08-29-agency-program.md` — Project 5
+**Status:** Approved design, pending implementation plan
+
+---
+
+## 1. Why
+
+Projects 1–3 serve a freelancer completely: they bill their
+own hours, and nobody needs to check them.
+
+**An agency billing a junior's hours to a client needs
+someone to have looked.** That is the whole of this
+project, and it is the first thing in the program that
+exists only for the second person in the room.
+
+## 2. What is already here
+
+Project 2 added the columns deliberately, ahead of the
+workflow: `time_entries.approval_state`
+(`open` | `submitted` | `approved` | `rejected`) and
+`locked_at`, defaulting to `open`.
+
+That was done because **Project 3 bills against these rows
+before this project exists**, and adding an approval
+dimension after money has been drawn from it is far
+worse than carrying an unused column for two projects.
+
+So this project builds the *workflow*, not the schema's
+core.
+
+## 3. The semantics are settled; do not invent
+
+The category has converged, and the design follows it
+rather than improvising:
+
+```
+open ──submit──> submitted ──approve──> approved (LOCKED)
+  ^                   │                        │
+  └────reject─────────┘                       │
+  (with a required comment)                    │
+  └──────────────reopen─────────────────────────┘
+```
+
+- **Only `open` and `rejected` are editable.** A submitted
+  entry is awaiting judgement; an approved one is a record.
+- **Rejection requires a comment.** "Rejected" with no
+  reason is a task returned with no instruction, and the
+  person will resubmit the same thing.
+- **Approved is locked until an approver reopens it.**
+  Reopening is a deliberate act by someone with authority,
+  and it is recorded.
+
+## 4. The period is a week, and it is derived
+
+A timesheet is **a person's entries for a week**, not a
+row. There is no `timesheets` table.
+
+The week is bounded in the **workspace timezone** (D19),
+using `periodBounds` from Project 2. Deriving it rather
+than materialising it follows D18, for the same reason:
+there is no job runner to open next week, and a missed
+run that silently stops submission is worse than a
+computed boundary.
+
+**Submission is per person per week**, and it is an event:
+it sets `approval_state` on every entry in that window.
+
+## 5. Approval is a workspace choice
+
+**`workspaces.requires_time_approval`, default false.**
+
+- **Off** — entries stay `open` and are billable
+  immediately. Projects 1–3 behave exactly as they do
+  today. This is the freelancer, and it must not become
+  harder for them.
+- **On** — Project 3 may only bill `approved` time.
+
+This is the fix for the gap Project 3 shipped with, and it
+is a setting rather than a reordering because both
+behaviours are correct for their audience.
+
+## 6. Who approves
+
+`canApproveTime`, held by `project-manager` and
+`workspace-manager`.
+
+**Nobody approves their own time.** A project manager
+submitting their own week needs someone else to approve it,
+or the control is theatre. Where a workspace has exactly
+one person who can approve, the setting should be off —
+the product should say so rather than pretend.
+
+## 7. What locking actually enforces
+
+An `approved` or `submitted` entry cannot be edited,
+deleted, or have its billability changed. Enforced **in
+the controller and asserted by test**, not merely hidden
+in the UI.
+
+Voiding an invoice (Project 3) does **not** reopen
+approval. Those are different questions: one is "was this
+work done", the other is "was it billed correctly".
+
+## 8. Out of scope
+
+Payroll, overtime rules, statutory working-time limits,
+leave and absence, per-day hour caps, and approval
+chains more than one deep. Each is a real thing; none is
+this project, and an agency of five needs none of them.
+
+## 9. Done means
+
+1. A person submits a week and cannot then edit it.
+2. An approver approves or rejects with a comment; a
+   rejected week is editable and resubmittable.
+3. Approved entries are locked until deliberately reopened.
+4. Nobody can approve their own time.
+5. With the setting on, Project 3 bills only approved time.
+6. With it off, nothing about Projects 1–3 changes.
+
+## 10. Risks
+
+- **The lock is only as good as its enforcement.** Every
+  write path to `time_entries` — the timer, manual entry,
+  bulk edits, and anything Project 7 adds — must respect
+  it. A single unguarded path makes the whole control
+  decorative, which is this codebase's most repeated
+  failure.
+- **Turning the setting on mid-flight** leaves existing
+  `open` entries unbillable overnight. The switch needs to
+  say what will happen and offer to approve what is
+  already invoiced.
