@@ -18,7 +18,10 @@ them (Project 3) — and then **every task inside one
 must be typed out by hand, every month, forever.**
 
 `recurring_patterns` exists in the schema, holds zero
-rows, and appears in **no plan in this program.**
+rows, and appears in **no plan in this program** —
+though §8 records what reading it revealed: it is a
+*calendar* recurrence table and cannot hold a task
+recurrence at all.
 
 ## 2. The constraint that shapes everything: no job runner *worth trusting*
 
@@ -162,6 +165,50 @@ optional end date. That covers retainer work.
   it does not fit, replace it rather than bending to
   it — it was written for something nobody built, and
   the dead-surface inventory's rules apply.
+
+  **Read now. It does not fit, and the answer is
+  replace.** Its actual shape:
+
+  ```
+  event_id  NOT NULL UNIQUE
+            FK → calendar_events(id) ON DELETE CASCADE
+  frequency, interval, end_date, occurrences,
+  weekdays, day_of_month, week_of_month,
+  custom_pattern, exception_dates
+  ```
+
+  **It is not a task-recurrence table.** It is calendar
+  scaffolding: `event_id` is required, unique, and
+  cascades from `calendar_events`, so a row cannot
+  describe a repeating *task* at all — there is nowhere
+  to put one.
+
+  Worse, **`calendar_events` holds zero events and
+  Project 0 §4 proposes cutting the calendar outright**
+  ("tasks already carry dates and every client of this
+  product already owns Google Calendar"). Adopting this
+  table would mean building retainer recurrence on top
+  of a feature another project is deleting — the exact
+  trap Project 7 §9 names about `user_availability`, in
+  a second place.
+
+  And its grammar is **wider than §6 allows on purpose**:
+  `week_of_month`, `day_of_month` and `custom_pattern`
+  encode precisely the "third Tuesday unless a holiday"
+  case this spec declines. Adopting the table would
+  smuggle the scope back in as columns nobody chose.
+
+  **So: this project creates its own table, keyed to a
+  project and a task shape.** Whether the old one is
+  dropped follows the calendar decision and belongs to
+  Project 0, not here.
+
+  **The correction this forces:** D37 listed
+  "`recurring_patterns` appeared in no plan" as a gap —
+  as though a usable table were sitting idle. It is not
+  one. **The gap was real and the asset was imaginary**,
+  which is a different and more expensive thing to
+  discover during implementation.
 - **This is the second feature to depend on
   reconcile-on-read.** If a third appears, the
   pattern deserves one shared implementation rather

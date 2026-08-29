@@ -199,7 +199,7 @@ The spec's §4 is the starting position, not the answer. Overturn it where the d
 - **`project_templates`** (0 rows) — the spec argues *keep and promote*: a website build is the same forty tasks every time, and template-per-engagement-type is a real selling point for this audience.
 - **`teams` + `departments`** (13 and 7 rows) — `department-head` has already been cut from the role model, so `departments` now serves a role that does not exist. Collapse into one concept or cut.
 - **`project_notes` + `note_comments`** (0 rows) — decide **against the Project 4 design**, not in isolation. Two comment systems in one product is how this codebase got its duplicate tables.
-- **Calendar** (0 events) — tasks already carry dates and every customer owns Google Calendar. High cost, unproven need.
+- **Calendar** (0 events) — tasks already carry dates and every customer owns Google Calendar. High cost, unproven need. **It takes `recurring_patterns` with it:** that table's `event_id` is `NOT NULL UNIQUE` with an `ON DELETE CASCADE` FK to `calendar_events`, so cutting the calendar drops it. That is fine and should be stated rather than discovered — **Project 17 does not adopt it** (it cannot hold a task recurrence at all) and builds its own. Say so in the decision so the next reader does not think retainer recurrence is being deleted.
 
 - [ ] **Step 2a: Settle the settings area as a whole**
 
@@ -259,7 +259,7 @@ Also record that **three cron schedulers start on every boot** (`index.ts` — d
 Project 7 §3 says availability "is not this project's to own — it belongs to the `smart-profile` cluster, whose fate **Project 0's inventory decides**", and its §9 calls an unresolved answer "a blocker, not a detail". **This plan did not mention either name.** Deciding it here is the whole of that dependency.
 
 - `apps/api/src/routes/smart-profile.ts` is mounted at `/api/smart-profile` (`index.ts:308`) — a live route, so it belongs in section C like any other.
-- `user_availability` holds **zero rows**, and carries `timezone`, `working_hours_start`, `working_hours_end`, `working_days` — the right shape for Project 7, never populated.
+- `user_availability` holds **zero rows**. Its full shape is `id`, `user_id`, **`status`, `status_message`, `status_emoji`, `auto_status`, `manual_status_until`**, `timezone`, `working_hours_start`, `working_hours_end`, `working_days` — a **presence table with four scheduling columns bolted on**, not a work-schedule table. Only the last four matter to Project 7. Note that Project 4's inventory separately *keeps* the `user_status` table because "a separate, working module uses the good definition": **two presence concepts already exist**, and this decision should not leave three.
 
 **Adopt or replace, and say which.** Project 7 computes available time from a declared working pattern, so if this table is cut, that project must create its own and its plan needs to say so. If it is kept, someone must own the screen that fills it in — a table with the right shape and no way to enter data is how it got to zero rows.
 

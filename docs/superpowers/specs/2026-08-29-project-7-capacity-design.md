@@ -28,6 +28,29 @@ part of the category.
 
 ## 3. What "available" means, and why it is not 40
 
+**Read the table before adopting it.** Its full shape
+is `id`, `user_id`, **`status`, `status_message`,
+`status_emoji`, `auto_status`, `manual_status_until`**,
+`timezone`, `working_hours_start`, `working_hours_end`,
+`working_days`.
+
+That is a **presence table** — Slack-style "away, back
+at 3" — with four scheduling columns attached. The four
+this project needs are real and correctly shaped; the
+table they live in is built for a different question,
+and Project 4's inventory separately keeps a `user_status`
+table on the grounds that "a separate, *working* module
+uses the good definition". **Two presence concepts
+already exist**, and this project should not become the
+reason a third survives.
+
+**What that means concretely:** adopt the four columns'
+*shape*, not necessarily the table. If Project 0 cuts
+the presence cluster, the working pattern moves
+somewhere that belongs to this project — and it must
+move, because it is the input everything here computes
+from.
+
 `user_availability` already carries `timezone`,
 `working_hours_start`, `working_hours_end` and
 `working_days` — the right shape, zero rows.
