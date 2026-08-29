@@ -331,6 +331,10 @@ with four amendments from the dead-surface inventory:
 | D13 | **Rounding applied per invoice line, ceiling, default none; actual never destroyed** | Per-entry ceiling inflates a fragmented day 3.75×; actual hours are needed for utilisation and for answering a client; see §8b |
 | D14 | **`duration` → `duration_seconds`; money in integer minor units** | A timer yields seconds, and an undocumented unit beside a neighbour marked `// in days` is a 60× error waiting to happen |
 | D15 | **Workspace isolation via a scoped-query helper + conformance test** | Per-route discipline has failed four times here; a test that enumerates routes converts it into a red suite (§8c) |
+| D16 | **Invoice delivery: download only — the user sends it** | No mail provider to provision, no deliverability, bounces or spam reputation to own; freelancers already email clients from their own address |
+| D17 | **PDF via styled HTML → browser print** | Zero dependencies against a Chromium binary in the image; the invoice stays trivially restylable. Margins are the browser's, which is an acceptable trade for a first release |
+| D18 | **Billing periods derived on read, not materialised** | The program has no job runner, and a missed scheduled run silently stops billing. Rollover is computed from history rather than stored |
+| D19 | **Workspace timezone decides day and period boundaries** | Matches how a small agency actually says "March"; per-user day boundaries are the source of every hard bug in this area |
 
 ## 8. Open questions
 
@@ -343,14 +347,6 @@ program-level forks:
   That is correct for a freelancer billing their own hours and wrong for
   an agency billing a junior's. Proposal: approval becomes a per-workspace
   requirement in Project 5 rather than changing Project 3.
-- **Retainer period rolling.** Materialise each period as a row
-  (needs a scheduler the program does not have), or derive the
-  current period on read from `starts_on` + `period` (no job at
-  all, but rollover must then be computed rather than stored)?
-- **Timezone authority.** Whose March is a retainer's March, and
-  what day is an entry logged at 00:30 UTC on? Only
-  `user_availability` carries a timezone today; nothing in the
-  billing path does. Cheap now, a data migration later.
 - **The 2,219 seeded time entries.** Purge them when time tracking becomes
   real, or keep them as demo data? They will otherwise appear as unbilled
   billable value the moment Project 2 lands, which is exactly the kind of
@@ -605,10 +601,11 @@ of discipline this codebase has retained.
 Lands in Project 1, since it is the first project adding
 workspace-scoped tables after the rule is written.
 
-### Still open
+### Also decided
 
-Retainer period rolling (§8, below) — it depends on
-whether periods are materialised or derived.
+D16–D19: invoice delivery, PDF rendering, period
+materialisation, and timezone authority. `workspaces`
+gains a `timezone` column in Project 1.
 
 
 ## 9. How the rest of this gets written
