@@ -1,7 +1,13 @@
 /**
- * File Serving Module
+ * Static File Serving Module
  *
- * Serves uploaded files from local storage or proxies cloud storage
+ * Serves uploaded file *bytes* from local storage, or proxies cloud storage.
+ *
+ * NOTE: despite the historical name, this module has nothing to do with the
+ * `files` database table (which is dead — see docs/DEAD_SURFACE_INVENTORY.md
+ * §I). It touches no table at all; file metadata lives in `attachments`.
+ * Renamed from `modules/files` to make that unambiguous. The public URL
+ * prefix is still `/api/files` and is intentionally unchanged.
  *
  * @epic-3.1-messaging: File serving for chat attachments
  */
@@ -13,7 +19,7 @@ import fs from "node:fs";
 import { fileStorageService } from "../../services/file-storage.service.js";
 import logger from "../../utils/logger";
 
-const files = new Hono();
+const staticFiles = new Hono();
 
 /**
  * SECURITY: `filename` was passed straight into path.join(uploadDir, subdir,
@@ -36,7 +42,7 @@ function isSafeStoredFilename(filename: string): boolean {
  * GET /api/files/:subdir/:filename
  * Serve file from local storage
  */
-files.get("/:subdir/:filename", async (c) => {
+staticFiles.get("/:subdir/:filename", async (c) => {
   try {
     const subdir = c.req.param("subdir");
     const filename = c.req.param("filename");
@@ -132,7 +138,7 @@ files.get("/:subdir/:filename", async (c) => {
  * GET /api/files/download/:subdir/:filename
  * Download file (forces download instead of inline display)
  */
-files.get("/download/:subdir/:filename", async (c) => {
+staticFiles.get("/download/:subdir/:filename", async (c) => {
   try {
     const subdir = c.req.param("subdir");
     const filename = c.req.param("filename");
@@ -177,4 +183,4 @@ files.get("/download/:subdir/:filename", async (c) => {
   }
 });
 
-export default files;
+export default staticFiles;

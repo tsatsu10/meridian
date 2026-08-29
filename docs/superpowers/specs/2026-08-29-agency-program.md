@@ -323,6 +323,7 @@ with four amendments from the dead-surface inventory:
 | D9 | **Retainer rollover configurable per engagement** (expire / carry / carry-with-cap) | It is a contractual term that genuinely differs between clients; a global setting would be wrong for someone |
 | D10 | **Time entry supports both timer and manual duration** | The timer is more accurate; the manual path is what stops people inventing timings after the fact |
 | D11 | **Cost rates give margin visibility only — no payables** | What you owe a subcontractor is an accounting concern; adding a second money object would breach the track-and-export line (D2) |
+| D12 | **Invoice numbers: per workspace, annual reset, gapless, allocated at issue** | Cannot be changed once invoices exist; see §8a |
 
 ## 8. Open questions
 
@@ -330,11 +331,6 @@ The four questions this document opened are resolved as D8–D11 above.
 These replaced them, and are Project 2 / 3 spec detail rather than
 program-level forks:
 
-- **Invoice numbering.** Per workspace or per client? Sequential with no
-  gaps, or free-form? Some jurisdictions require gapless sequential
-  numbering per legal entity, and a voided invoice must therefore leave a
-  numbered hole rather than be deleted. Needs deciding before the first
-  invoice is issued, because renumbering afterwards is not possible.
 - **Billing increments.** Bill actual minutes, or round each entry up to a
   6- or 15-minute increment? Rounding is standard agency practice and
   materially changes revenue, so it belongs on the engagement next to the
@@ -348,6 +344,99 @@ program-level forks:
   real, or keep them as demo data? They will otherwise appear as unbilled
   billable value the moment Project 2 lands, which is exactly the kind of
   plausible-but-false number this whole effort exists to remove.
+
+---
+
+## 8a. Invoice numbering — settled
+
+Decided ahead of the rest of Project 3 because it constrains the schema
+and **cannot be changed once invoices exist**.
+
+### The rule
+
+`{PREFIX}-{YYYY}-{NNNN}` — e.g. `INV-2026-0001`. One sequence **per
+workspace**, **reset annually**, **gapless within the year**. The
+workspace sets the prefix and the padding width; the structure is fixed.
+
+### Why not a Postgres `SEQUENCE`
+
+`SEQUENCE` / `SERIAL` is the obvious tool and it is wrong here.
+`nextval()` is **non-transactional**: a transaction that consumes a
+number and then rolls back burns that number permanently. The standard
+mechanism for generating sequential numbers therefore *guarantees* the
+gaps this design exists to prevent. It is correct for surrogate keys and
+incorrect for anything legally sequential.
+
+### Schema
+
+```
+invoice_sequences
+  workspace_id   FK, part of PK
+  year           int, part of PK
+  next_number    int  NOT NULL  -- the next number to hand out
+  prefix         text NOT NULL DEFAULT 'INV'
+  padding        int  NOT NULL DEFAULT 4
+
+invoices
+  ...
+  number         text NULL      -- NULL while draft; set once, forever
+  sequence_year  int  NULL
+  issued_at      timestamptz NULL
+  UNIQUE (workspace_id, number)
+```
+
+`next_number` is configurable at creation so a workspace migrating from
+another tool can start at 247 rather than 1.
+
+### Allocation
+
+The number is assigned at the **draft → issued** transition, never at
+draft creation. Drafts are abandoned routinely; if creating a draft
+consumed a number, gaps would arise from ordinary use. A draft has an
+internal id and **no invoice number at all**.
+
+Allocation happens in the *same transaction* as the state change:
+
+```sql
+BEGIN;
+  SELECT next_number, prefix, padding
+    FROM invoice_sequences
+   WHERE workspace_id = $1 AND year = $2
+     FOR UPDATE;                      -- serialises concurrent issuance
+
+  -- format, write invoices.number, set issued_at
+
+  UPDATE invoice_sequences
+     SET next_number = next_number + 1
+   WHERE workspace_id = $1 AND year = $2;
+COMMIT;                                -- rollback returns the number
+```
+
+The `UNIQUE (workspace_id, number)` constraint is the backstop: if the
+lock is ever bypassed, the write fails rather than duplicating a number.
+
+### Invariants
+
+1. A number is allocated **only** at issue, inside one transaction.
+2. A number, once written, is **never changed and never reused**.
+3. An issued invoice is **never deleted** — only voided.
+4. **Void is not a gap.** A voided invoice keeps its number and stays in
+   sequence, marked void. Deleting it would create a real gap.
+5. An issued invoice is **immutable**. Corrections are made by voiding
+   and reissuing, which is also why credit notes are out of scope (D2).
+
+### Tests this requires
+
+- Two invoices issued concurrently receive consecutive numbers, never
+  the same one — exercised against **real Postgres**, since the whole
+  mechanism is a row lock and the shared mock discards predicates.
+- A failed issue (rollback after allocation) leaves `next_number`
+  unchanged, and the next successful issue takes that number.
+- Abandoned drafts consume no number.
+- Voiding leaves the number present and the sequence unbroken.
+- The first invoice of a new year starts at the configured start,
+  and the previous year's sequence is untouched.
+
 
 ## 9. How the rest of this gets written
 

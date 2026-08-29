@@ -51,7 +51,7 @@ import userPreferences from "./user-preferences"; // User preferences (pinned pr
 import apiKeys from "./api-keys"; // API key management (simple)
 import errorReportingRoutes from "./routes/errors";
 import upload from "./modules/upload"; // @epic-3.1-messaging: File upload for chat and tasks
-import files from "./modules/files"; // @epic-3.1-messaging: File serving
+import staticFiles from "./modules/static-files"; // @epic-3.1-messaging: serves file bytes; unrelated to the (dead) `files` table
 import search from "./modules/search"; // @epic-3.1-messaging: Global search API
 import systemHealth from "./modules/system-health"; // System health/readiness/liveness checks
 import securityMetrics from "./security-metrics";
@@ -316,7 +316,7 @@ const userPreferencesRoute = app.route(
 const apiKeysRoute = app.route("/api/api-keys", apiKeys); // API key management
 const errorReportingRoute = app.route("/api/errors", errorReportingRoutes);
 const uploadRoute = app.route("/api/upload", upload); // @epic-3.1-messaging: File upload
-const filesRoute = app.route("/api/files", files); // @epic-3.1-messaging: File serving
+const staticFilesRoute = app.route("/api/files", staticFiles); // @epic-3.1-messaging: File serving
 const searchRoute = app.route("/api/search", search); // @epic-3.1-messaging: Global search
 const workspaceSettingsRoute = app.route(
   "/api/workspace/settings",
