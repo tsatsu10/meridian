@@ -139,6 +139,15 @@ Project 4 gave `client` the three permissions the
 workspace → project → task path requires, plus
 commenting. This adds approving.
 
+**Which means the matrix and the generated web mirror
+both change**, guarded by
+`frontend-permission-parity.test.ts` — the same
+obligation Project 1 states and this spec did not.
+Granting in the backend only leaves a client who cannot
+see the button; granting in the mirror only shows a
+button the server refuses. `PermissionAction` is
+`string`, so neither mistake is a compile error.
+
 Everything else stays refused, and the
 **scoping matters more than the grant**: a client
 with `canViewTasks` must see the tasks under

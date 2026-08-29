@@ -494,7 +494,12 @@ export const ASSIGNABLE_ROLES: UserRole[] = [
 ];
 ```
 
-Re-rank the hierarchy with no gaps: `guest: 0`, `client: 1`, `contractor: 1`, `member: 2`, `project-manager: 4`, `workspace-manager: 10`. Keep the existing ordering rule — a read-only role never outranks a role that can write at the same scope.
+Re-rank the hierarchy: `guest: 0`, `client: 1`, `contractor: 1`, `member: 2`, `project-manager: 4`, `workspace-manager: 10`. Keep the existing ordering rule — a read-only role never outranks a role that can write at the same scope.
+
+**Two things about those numbers, because an earlier draft said "with no gaps" and the numbers plainly have them.** Both are deliberate; do not "fix" either.
+
+- **The gaps are free space.** 2 → 4 → 10 leaves room to insert a rung without renumbering every comparison. Only the *order* is load-bearing; `hasHigherRole` and `getHighestRole` compare, they do not count.
+- **The tie between `client` and `contractor` is intentional and already safe.** Neither outranks the other, and `requireRole` resolves a caller holding both deterministically — `middlewares/rbac.ts` orders assignments by `assignedAt, id` and its reduce keeps the incumbent on equal rank, so the bound role is stable rather than whichever row the heap returned. **Splitting them to break the tie would be a behaviour change dressed as tidying**, and this is the file where that mistake would be least visible.
 
 In `security-audit.ts`, reduce `isExternalUser` to `["guest", "client", "contractor"]`.
 
