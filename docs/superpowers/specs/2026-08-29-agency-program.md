@@ -785,7 +785,7 @@ table.
 | 12 | Proposals & contracts | 9 tasks | — |
 | 3 | Invoicing & delivery | 10 tasks | — |
 | 14 | Invoice payments (card) | 9 tasks | — |
-| 18 | Notifications, digests & webhooks | *spec only* | — |
+| 18 | Notifications, digests & webhooks | 13 tasks | — |
 | 4 | The real task page | 26 tasks | — |
 | 5 | Timesheets & approval | 7 tasks | — |
 | 6 | Profitability, realization **& booked revenue** | 9 tasks | — |
@@ -799,7 +799,7 @@ table.
 | 15 | Import | 6 tasks | *unscheduled* |
 | 13 | Accounts & subscriptions | 8 tasks | **deferred (D31)** |
 
-**Sixteen of nineteen are planned. Almost nothing is
+**Seventeen of nineteen are planned. Almost nothing is
 built.**
 Executed: Project 1's money helpers and its three
 tables.
@@ -871,12 +871,15 @@ sibling table, an event-ordering assumption, a test calling
 something nothing creates. **None were design errors.** They
 surface when something runs.
 
-**Project 18 has a spec and deliberately no plan.**
-Writing a nineteenth plan would add several hundred
-lines to the wrong side of that ratio, and its first
-task is a decision Project 0 has not made yet (D43).
-The plan gets written when the inventory rules on the
-notification module — not before.
+**Project 18's plan is written (2026-08-31), at the
+user's direction.** The blocker was real and is handled
+rather than waived: **its Task 1 makes the D43 decision
+and writes it to `docs/NOTIFICATION_MODULE_DECISION.md`**,
+which Project 0's inventory then inherits. No later task
+may assume the answer. That is the only honest way to
+plan a project whose first question belongs to another
+one — and it is a pattern worth reusing, because
+Project 7 has the same shape.
 
 **Next artefact: none. Next action: Project 1, Task 3** —
 one nullable column, an index, three tests.
