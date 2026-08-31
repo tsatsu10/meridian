@@ -2,6 +2,40 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> ## ⚠️ SUPERSEDED IN PART — do not execute as written (D49, 2026-08-31)
+>
+> **MoMo is removed and the product is international.** The spec
+> (`…-project-14-payments-design.md`) has been rewritten; **this plan has
+> not**, deliberately — see the last note below.
+>
+> **What still stands:** the `payments` table and its states, the
+> provider interface (Task 3), idempotent callbacks, the poll-on-read
+> reconcile, manual-as-a-provider, partial and over payment, and every
+> money-handling invariant. D30 was never a MoMo decision, which is why
+> removing MoMo costs this project nothing structural.
+>
+> **What must be rewritten before execution:**
+> - **Task 4 is a MoMo provider** — MSISDN, Request-to-Pay, PIN prompts,
+>   MTN sandbox. It becomes a **card provider**.
+> - **The currency-gate tests** (`supports("GHS") === true`,
+>   "never offers MoMo on a USD invoice", "offers MoMo on a GHS invoice")
+>   assert a rule D49 deleted. They become **capability** tests: a pay
+>   action is offered when the configured provider supports the invoice's
+>   currency, and absent with a reason when it does not.
+> - **The Tech Stack line and Goal** name MTN MoMo Collections.
+> - **Task 5's manual-provider currency loop** (`GHS, USD, EUR, NGN`) is
+>   fine as-is — it was already rail-agnostic.
+>
+> **Why it is not rewritten yet.** D2's revised rationale — *"where a
+> client pays by mobile money, collection is a webhook away"* — is the
+> argument that earned this project its slot immediately after Project 3.
+> **D49 removed that argument**, and the program now says the position
+> should be re-decided rather than inherited. Rewriting nine tasks for a
+> project whose sequencing is open is the plan-inflation this program
+> already warns about at 12,000 lines against 60. **Decide the position
+> first; then rewrite.**
+
+
 **Goal:** Let a client pay an invoice and have the invoice know — by mobile money, by card, or by a bank transfer someone confirms by hand — without the product ever telling anyone a debt is settled that is not.
 
 **Architecture:** One rail-agnostic `payments` table against `invoices`, with providers behind an interface and MoMo as the first. An invoice is settled by the **sum** of its payments, never by one matching. Webhooks are signature-verified and idempotent, and a `pending` payment is reconciled **on read** — because a mobile-money callback that never arrives is a normal Tuesday, not an exception.

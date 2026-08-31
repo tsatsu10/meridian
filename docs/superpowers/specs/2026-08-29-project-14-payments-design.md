@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Why, and why D2 moved
+## 1. Why, and why D2 moved — then moved back
 
 D2 said Meridian tracks and exports, and does **not**
 reconcile payments. That was reasoned from a market
@@ -14,41 +14,87 @@ where an invoice is emailed and paid by bank transfer
 some weeks later, so a payment is a fact someone types
 in.
 
-**Where a client pays by mobile money, collection is a
-webhook away.** Refusing it means refusing the most
-useful daily moment the product has: *the client paid,
-and the invoice knows.*
+An earlier version of this section argued that mobile
+money changed that — collection a webhook away, *the
+client paid and the invoice knows*, the most useful
+daily moment the product has.
 
-Tax and dunning stay out. Payments come in.
+**D49 removed mobile money and made the product
+international, which restores the market D2 originally
+described.** That argument is gone, and this spec does
+not pretend otherwise.
 
-## 2. This is not a MoMo feature (D30)
+### So why does this project still exist?
 
-**One rail-agnostic payment object**, with MoMo as its
-first provider.
+A weaker reason, stated honestly, because the strong
+one no longer applies:
 
-The reason is concrete rather than architectural
-tidiness: **a Ghanaian agency invoicing a foreign
-client bills in USD, and that client cannot pay by
-mobile money.** A design that treats MoMo as *the*
-payment path fails the second customer.
+- **Pay-by-card on an invoice is table stakes in the
+  segment.** Bonsai, Harvest and HoneyBook all ship it,
+  and a freelancer sending an invoice with no way to
+  pay it looks unfinished next to them.
+- **It closes the loop the rest of the program builds.**
+  Time → invoice → *paid* is the shape; without the
+  last step, "mark as paid" is a checkbox someone
+  forgets, and every downstream number (realization,
+  booked revenue, overdue) is only as good as that
+  habit.
 
-So: providers are pluggable, and card and USD must be
-able to arrive without a rewrite.
+**What this project is no longer:** the differentiator.
+**Its position immediately after Project 3 was earned
+by the MoMo argument and should be re-decided** — the
+honest reading is that it now competes with Projects 4
+and 5 on merit rather than outranking them
+automatically.
 
-### Which ships first is a question for users
+Tax and dunning stay out either way.
 
-MoMo is ~90% of the Ghanaian market, which argues for
-it. But the local-versus-foreign client mix decides
-whether an agency's *invoices* are mostly GHS or mostly
-USD, and that is not knowable from here. **Confirm it
-with real users before choosing.**
+## 2. This is not a card feature either (D30)
+
+**One rail-agnostic payment object**, with **card as
+its first provider** (D49).
+
+D30 was never a MoMo decision, which is exactly why
+removing MoMo cost this project nothing structural: the
+object, its states, its idempotent webhooks and its
+poll-on-read fallback are unchanged. Only the provider
+behind them changed.
+
+**Keep it pluggable anyway.** Not for architectural
+tidiness — because an international product meets
+regional rails it cannot predict (SEPA direct debit,
+iDEAL, Pix, and yes, mobile money if the market
+question is ever revisited). The cost of the seam is a
+`provider` column and a small interface; the cost of
+assuming one rail is a rewrite.
+
+### What was deleted with MoMo
+
+- **The GHS-only "Pay with MoMo" gate.** There is no
+  currency-conditional payment button any more, and the
+  UI is simpler for it.
+- **The two-device flow.** A card payment completes in
+  the page; a mobile-money PIN prompt on a second
+  device was the source of most of this spec's UX
+  complexity.
+- **"Which rail ships first" as an open user question.**
+  It is card.
+
+**What was kept, and matters more now:** the
+poll-on-read fallback. It was justified by mobile-money
+callbacks being less dependable than Stripe's — a
+weaker argument for card, but still the right design,
+because a webhook that never arrives is a payment the
+invoice does not know about, and D38's materialise-on-
+read is the program's answer to that everywhere else.
 
 ---
+
 
 ## 3. The object
 
 ```
-invoice ──1..n──> payment ──> provider (momo | card | manual)
+invoice ──1..n──> payment ──> provider (card | manual | …)
                      │
                      └── attempts, each with a provider ref
 ```
@@ -67,11 +113,13 @@ of paid and they disagree.
 
 `pending` → `succeeded` | `failed` | `expired`
 
-- **`pending`** — a request is out. With MoMo the
-  client is looking at a prompt on their phone, and it
-  may sit there for minutes.
-- **`failed`** — declined, insufficient funds, wrong PIN.
-  A normal outcome, not an error page.
+- **`pending`** — authorisation is in flight, or a
+  provider is taking its time. Usually seconds for a
+  card, but 3-D Secure can put the payer in front of
+  their bank's challenge screen for minutes, so this
+  state is not a formality.
+- **`failed`** — declined, insufficient funds, failed
+  authentication. A normal outcome, not an error page.
 - **`expired`** — the prompt timed out and nobody
   answered. **Distinct from failed on purpose:** the
   right next action is "try again", not "something is
@@ -100,10 +148,13 @@ same reasons — retries are normal, and a
 double-applied payment is a client told they owe
 nothing when they do.
 
-**And a poll-on-read fallback.** Mobile money callbacks
-are less dependable than Stripe's; a webhook that never
-arrives leaves a payment `pending` forever and a client
-insisting they paid. So a `pending` payment older than
+**And a poll-on-read fallback.** This was justified by
+mobile-money callbacks being less dependable than a
+card processor's, and D49 weakens that argument without
+removing it: **any** webhook that never arrives leaves
+a payment `pending` forever and a client insisting they
+paid — a delivery outage, a deploy during the callback,
+a signature check that rejects a legitimate retry. So a `pending` payment older than
 a threshold is **checked against the provider when
 anyone looks at it**, and reconciled.
 
@@ -116,34 +167,39 @@ agency trusts.
   what is outstanding, and a way to record a manual
   payment.
 - **On the client's copy** — the payment action.
-  **"Pay with MoMo" appears only on a GHS invoice**
-  (D30); a USD invoice shows what it can actually
-  offer.
+  **The currency-conditional gate is gone (D49):** one
+  pay action, shown whenever the invoice's currency is
+  one the configured provider accepts, and absent with
+  a reason when it is not.
 - **In the portal** (Project 9), for a client contact
   who has a login.
 
 ## 7a. UX — the seconds after they tap pay
 
-Mobile money is a two-device flow: the client
-presseses a button here and finishes on their
-phone. **everything about this UX is that
-gap.**
+An earlier version of this section was built entirely
+around mobile money's **two-device gap** — press here,
+finish on your phone. D49 removed that, and with it
+most of this project's UX difficulty. What remains
+still matters, because a payment page is where a client
+decides whether this agency looks professional.
 
-**Pending says where to look.** "Check your phone
-— approve the request" — not a spinner, not
-"processing". A person who does not know to look
-at their phone waits, gives up, and pays by
+**Pending still needs words, not a spinner.** A card
+usually settles in seconds, but 3-D Secure can hand the
+payer to their bank, and "processing" with no
+explanation is where people close the tab and pay by
 transfer instead.
 
-**Expired and failed read differently**, because
-they are different. Expired: "That request timed
-out — try again." Failed: what the provider
-said, in plain words. One is a retry, the other
-is a reason.
+**Expired and failed read differently**, because they
+are different. Expired: "That request timed out — try
+again." Failed: what the provider said, in plain words.
+One is a retry, the other is a reason.
 
-**Never show Pay with MoMo where it cannot
-pay.** On a USD invoice it is a dead end with
-the client's money in the balance.
+**Never offer a pay action that cannot complete.** The
+old rule was "no Pay with MoMo on a USD invoice"; the
+general rule survives it — if the configured provider
+cannot take this invoice's currency, say so instead of
+presenting a dead end with the client's money in the
+balance.
 
 **The balance is always visible**, and partial
 payment is shown as progress rather than as a
@@ -175,13 +231,13 @@ the agency and the provider.
 2. An invoice is settled by the **sum** of its
    payments; partial and over payment are both
    visible and neither is refused.
-3. A MoMo request reaches the client, and the invoice
+3. A card payment reaches the client, and the invoice
    updates without anyone refreshing anything.
 4. A missing webhook is recovered by reading, not by
    waiting.
 5. A duplicate callback changes nothing twice.
-6. **"Pay with MoMo" never appears on an invoice it
-   cannot pay.**
+6. **No pay action is ever offered on an invoice the
+   configured provider cannot settle.**
 
 ## 10. Risks
 
