@@ -60,7 +60,7 @@
 | `apps/api/src/index.ts` | Mount `/api/webhooks`; scheduler decision from Task 1 |
 | `apps/api/src/invoices/controllers/issue-invoice.ts` | Emit `invoice.issued` (retrofit) |
 | `apps/api/src/invoices/controllers/mark-paid-invoice.ts` | Emit `invoice.paid` (retrofit) |
-| `apps/api/src/proposals/**` | Emit `proposal.viewed` / `accepted` / `declined` (retrofit) |
+| `apps/api/src/proposals/**` | Emit `proposal.viewed` / `accepted` / `declined` (retrofit). **Exact paths come from Project 12's plan** — that module does not exist yet, and this project must not invent its file names |
 
 **Created — Web**
 
@@ -277,8 +277,11 @@ it("refuses a second event for the same subject and dedupe key", async () => {
 
 it("allows repeatable events to recur", async () => {
   // A null dedupe key must not collide with another null one.
-  // Postgres UNIQUE treats NULLs as distinct, which is exactly
-  // what is wanted here — asserted because it is surprising.
+  // The reason is the PARTIAL predicate — `WHERE dedupe_key IS
+  // NOT NULL` keeps these rows out of the index entirely. (Plain
+  // UNIQUE would also permit it, because Postgres treats NULLs as
+  // distinct, but relying on that would break the day someone
+  // "tidies" the index by dropping the WHERE clause.)
   const db = getDatabase();
   const row = {
     name: "invoice.issued" as const, workspaceId, subjectType: "invoice",
@@ -477,15 +480,28 @@ it("writes nothing outside the caller's transaction when it rolls back", async (
   expect(rows).toHaveLength(0);
 });
 
-it("creates no deliveries when suppressed", async () => {
+it("delivers to no sink when suppressed", async () => {
   // Project 15: an import writes thousands of rows in one action.
+  // ALL THREE sinks must stay quiet — checking only the bell would
+  // pass while every webhook subscriber got a few thousand POSTs,
+  // which is the actual failure this flag prevents.
   await emitEvent(getDatabase(), {
     name: "invoice.issued", workspaceId, subjectType: "invoice",
     subjectId: importedInvoiceId, suppressDelivery: true,
   });
-  const notifs = await getDatabase().select().from(notificationTable)
+  const db = getDatabase();
+
+  const notifs = await db.select().from(notificationTable)
     .where(eq(notificationTable.resourceId, importedInvoiceId));
   expect(notifs).toHaveLength(0);
+
+  const [event] = await db.select().from(domainEventTable)
+    .where(eq(domainEventTable.subjectId, importedInvoiceId));
+  const deliveries = await db.select().from(webhookDeliveryTable)
+    .where(eq(webhookDeliveryTable.eventId, event.id));
+  expect(deliveries).toHaveLength(0);
+
+  expect(emailSendSpy).not.toHaveBeenCalled();
 });
 
 it("still records a suppressed event", async () => {
@@ -655,7 +671,22 @@ it("rejects an unknown event name", async () => {
 - Test: `apps/api/src/events/__tests__/email-sink.test.ts`
 
 **Interfaces:**
-- Produces: `deliverEmail(event, recipients): Promise<{ sent: number; skipped: number }>`
+- Produces:
+
+```typescript
+export type EmailDeps = {
+  send: (to: string, subject: string, body: string) => Promise<boolean>;
+  modes: Record<string, "off" | "immediate" | "digest">;  // keyed by userId
+};
+
+export async function deliverEmail(
+  event: DomainEvent,
+  recipients: Recipient[],
+  deps: EmailDeps,
+): Promise<{ sent: number; skipped: number }>;
+```
+
+**The transport and the modes are injected**, so this file has no database and no SMTP client in it. That is what lets every test below be a unit test with a `vi.fn()` rather than an integration test that needs a mail server to prove a routing rule.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -715,7 +746,30 @@ The two events with no actor, and the reason this project needs no scheduler (D3
 - Test: `apps/api/src/events/__tests__/materialise.integration.test.ts`
 
 **Interfaces:**
-- Produces: `materialiseOverdue(tx, workspaceId, now): Promise<number>` — returns how many were newly raised; `materialiseEngagementEnding(tx, workspaceId, now): Promise<number>`
+- Produces:
+
+```typescript
+// `only*` narrows the sweep to one row. It exists FOR THE TESTS —
+// each assertion below needs to isolate one invoice from the
+// fixture set — and it is also what the retrofit in Task 11 uses
+// to check a single invoice cheaply on a detail page.
+export type MaterialiseOptions = { onlyInvoice?: string };
+export type EndingOptions = { onlyEngagement?: string };
+
+export async function materialiseOverdue(
+  tx: Transaction | Database,
+  workspaceId: string,
+  now: Date,
+  options?: MaterialiseOptions,
+): Promise<number>;   // how many were NEWLY raised
+
+export async function materialiseEngagementEnding(
+  tx: Transaction | Database,
+  workspaceId: string,
+  now: Date,
+  options?: EndingOptions,
+): Promise<number>;
+```
 
 - [ ] **Step 1: Write the failing test**
 
@@ -984,7 +1038,7 @@ Backoff `1m, 5m, 30m, 2h, 6h`, then give up on that delivery. Ten consecutive en
 Spec §5: Projects 3 and 12 ship before this one and write invoices and proposals with no events at all. Their emission points are added **here**.
 
 **Files:**
-- Modify: `apps/api/src/invoices/controllers/issue-invoice.ts`, `mark-paid-invoice.ts`, `void-invoice.ts`
+- Modify: `apps/api/src/invoices/controllers/issue-invoice.ts`, `mark-paid-invoice.ts`
 - Modify: `apps/api/src/proposals/controllers/{accept,decline,view}-proposal.ts`
 - Test: `apps/api/src/events/__tests__/retrofit.integration.test.ts`
 
@@ -1057,7 +1111,12 @@ Each retrofit is **one line inside an existing transaction**, passing `tx`. Do n
 
 - [ ] **Step 1: Write the failing test**
 
+There is no *exported* `jsonResponse` helper in the repo — `lib/api/__tests__/api-error.test.ts` defines one file-locally. Follow that precedent and define it at the top of this file rather than importing one that does not exist:
+
 ```typescript
+const jsonResponse = (body: unknown) =>
+  ({ ok: true, status: 200, json: () => Promise.resolve(body) }) as unknown as Response;
+
 it("links a notification to the thing, not to a list", async () => {
   global.fetch = vi.fn().mockResolvedValue(jsonResponse([
     { id: "n1", type: "invoice.overdue", resourceType: "invoice", resourceId: "inv-9", title: "Invoice INV-2026-0004 is overdue" },

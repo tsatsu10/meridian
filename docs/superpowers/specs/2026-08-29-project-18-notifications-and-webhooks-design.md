@@ -164,14 +164,27 @@ decision someone is waiting on:
 - `engagement.ending` (D37's `ends_on` watch)
 - `budget.exceeded` (Project 6's warning, delivered)
 
-**Task-level noise is not in this set.** Every comment
-and status change becoming an email is how a
-notification system trains people to ignore it, and
-Project 4 already puts that activity where it belongs —
-on the task.
+And two that are **in the catalogue but bell-only** —
+never emailed by default, never webhooked — because
+Project 4 needs them and they must not become a second
+notification path (below):
+
+- `task.mentioned`, `task.commented`
+
+**Seventeen in total.** The count is stated because the
+plan asserts it: an event added to the union without a
+catalogue entry would silently deliver nowhere.
+
+**Task-level noise never reaches email or a webhook.**
+Every comment and status change becoming an email is
+how a notification system trains people to ignore it,
+and Project 4 already puts that activity where it
+belongs — on the task.
 
 That is a statement about **email and webhooks, not
-about the bell.** Project 4's mentions and watched-task
+about the bell**, which is why the two task events sit
+in the catalogue rather than outside it: one stream,
+different sinks. Project 4's mentions and watched-task
 comments are in-app notifications and belong there;
 they ride this stream, default to **no email**, are
 **digest-only** when someone opts in, and are **never**
