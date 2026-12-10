@@ -220,6 +220,15 @@ describe.skipIf(!dbAvailable)("clients CRUD (integration)", () => {
     expect(row?.isArchived).toBe(false);
   });
 
+  it("refuses to list another workspace's clients", async () => {
+    const res = await call(
+      "manager",
+      `/api/clients?workspaceId=${otherWorkspaceId}`,
+    );
+    expect([403, 404]).toContain(res.status);
+    expect(await res.text()).not.toContain("Other Workspace Client");
+  });
+
   it("refuses creating into a workspace the caller is not in", async () => {
     const res = await create("manager", {
       workspaceId: otherWorkspaceId,

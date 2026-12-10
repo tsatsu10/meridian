@@ -50,14 +50,37 @@ export async function authorizeWorkspace(
 }
 
 /**
- * Load a client by id, then authorize the caller against the workspace the
- * row actually belongs to. The one place that decides what a `:id` route may
- * reveal; contacts and engagements reuse it rather than re-deriving it.
+ * The one rule that decides what a child-row route may reveal. Call it with
+ * the workspace the loaded row belongs to (never one the caller supplied).
+ * Contacts and engagements reuse it; only the row fetch differs.
  *
- * - no such client                          -> 404
- * - caller is not in the client's workspace -> 404 (never confirm that
- *   another tenant's row exists)
+ * - caller is not in the row's workspace -> 404 (never confirm that another
+ *   tenant's row exists)
  * - caller is a member lacking `permission` -> 403
+ * - unauthenticated -> 401
+ */
+export async function authorizeLoadedRow(
+  userEmail: string | undefined,
+  rowWorkspaceId: string,
+  permission: PermissionAction,
+  entityName: string,
+): Promise<void> {
+  const result = await checkWorkspacePermission(
+    userEmail,
+    rowWorkspaceId,
+    permission,
+  );
+  if (result.allowed) return;
+  if (result.status === 403 && !isMember(result)) {
+    throw new NotFoundError(entityName);
+  }
+  throw denial(result);
+}
+
+/**
+ * Load a client by id, then authorize the caller against the workspace the
+ * row actually belongs to. A missing row is a 404; see authorizeLoadedRow
+ * for the rest.
  */
 export async function loadAuthorizedClient(
   userEmail: string | undefined,
@@ -71,14 +94,6 @@ export async function loadAuthorizedClient(
     .limit(1);
   if (!client) throw new NotFoundError("Client");
 
-  const result = await checkWorkspacePermission(
-    userEmail,
-    client.workspaceId,
-    permission,
-  );
-  if (result.allowed) return client;
-  if (result.status === 403 && !isMember(result)) {
-    throw new NotFoundError("Client");
-  }
-  throw denial(result);
+  await authorizeLoadedRow(userEmail, client.workspaceId, permission, "Client");
+  return client;
 }
