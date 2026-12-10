@@ -14,6 +14,7 @@ import reports from "./reports";
 // integrations module (kept below, imported once)
 // Import the new database connection system
 import { getDatabase } from "./database/connection";
+import clients from "./clients";
 import label from "./label";
 import { auth } from "./middlewares/auth";
 import cacheHeaders from "./middlewares/cache-headers";
@@ -283,6 +284,7 @@ const teamAwarenessRoute = app.route("/api/team-awareness", teamAwareness);
 const attachmentRoute = app.route("/api/attachment", attachment);
 const timeEntryRoute = app.route("/api/time-entry", timeEntry);
 const labelRoute = app.route("/api/label", label);
+const clientsRoute = app.route("/api/clients", clients);
 const notificationRoute = app.route("/api/notification", notification);
 const settingsRoute = app.route("/api/settings", settings);
 const auditSettingsRoute = app.route("/api/settings/audit", auditSettings);
