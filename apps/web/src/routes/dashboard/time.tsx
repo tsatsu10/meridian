@@ -4,6 +4,7 @@ import LazyDashboardLayout from "@/components/performance/lazy-dashboard-layout"
 import { LogTimeForm } from "@/components/time-tracking/log-time-form";
 import { TimeEntryList } from "@/components/time-tracking/time-entry-list";
 import { TimeTracker } from "@/components/time-tracking/time-tracker";
+import { UnbilledPanel } from "@/components/time-tracking/unbilled-panel";
 import { Button } from "@/components/ui/button";
 import useTimeEntries from "@/hooks/queries/time-entry/use-time-entries";
 import useWorkspaceTimezone from "@/hooks/queries/workspace/use-workspace-timezone";
@@ -111,6 +112,7 @@ export function TimePage() {
           Time tracking isn't available for your role.
         </p>
       )}
+      <UnbilledPanel />
     </div>
   );
 }
