@@ -176,4 +176,24 @@ describe("workspace timezone control", () => {
       screen.getByText(/only workspace managers can change the timezone/i),
     ).toBeInTheDocument();
   });
+
+  it("sends no timezone key when saving an unrelated field", async () => {
+    const user = userEvent.setup();
+    render(<WorkspaceSettings />, { wrapper });
+    const name = await screen.findByLabelText(/workspace name/i);
+    await waitFor(() => expect(name).toHaveValue("Acme"));
+    await user.type(name, " Ltd");
+    mockFetch.mockImplementation(() => jsonResponse({ message: "ok" }));
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() => {
+      const patch = mockFetch.mock.calls.find(
+        ([, init]) => init?.method === "PATCH",
+      );
+      expect(patch).toBeDefined();
+      const body = JSON.parse(patch?.[1].body);
+      expect(body.name).toBe("Acme Ltd");
+      expect("timezone" in body).toBe(false);
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
 });

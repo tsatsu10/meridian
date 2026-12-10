@@ -352,10 +352,15 @@ export function WorkspaceSettings() {
       updatedAt: _updatedAt,
       memberCount: _memberCount,
       logo: _logo,
+      timezone: _timezone,
       ...updates
     } = formData;
 
-    updateSettingsMutation.mutate(updates);
+    // Only send the timezone when it was changed here: a stale tab saving an
+    // unrelated field must not overwrite a newer zone, unconfirmed.
+    updateSettingsMutation.mutate(
+      timezoneChanged ? { ...updates, timezone: formData.timezone } : updates,
+    );
   };
 
   const handleReset = () => {

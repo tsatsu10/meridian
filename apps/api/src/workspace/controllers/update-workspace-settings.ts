@@ -13,14 +13,21 @@ import {
 import { ForbiddenError, NotFoundError } from "../../core/ErrorHandler";
 import { ValidationError } from "../../utils/errors";
 
-/** True when `timeZone` is a zone the runtime can format dates in. */
+/**
+ * The canonical IANA zone names. Intl.DateTimeFormat alone is too lax: it also
+ * accepts offsets ("+01:00"), case variants and legacy aliases ("EST"), none
+ * of which survive a DST change or read the same way in Postgres.
+ */
+const IANA_ZONES: ReadonlySet<string> = new Set([
+  "UTC",
+  ...(
+    Intl as unknown as { supportedValuesOf: (key: string) => string[] }
+  ).supportedValuesOf("timeZone"),
+]);
+
+/** True only for "UTC" or an exact canonical IANA zone name. */
 export function isValidTimeZone(timeZone: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone });
-    return true;
-  } catch {
-    return false;
-  }
+  return IANA_ZONES.has(timeZone);
 }
 
 /**

@@ -141,4 +141,33 @@ describe.skipIf(!dbAvailable)("workspace timezone (integration)", () => {
     expect(res.status).toBe(403);
     expect((await column())?.timezone).toBe("Africa/Accra");
   });
+
+  it.each(["+01:00", "africa/accra", "EST", ""])(
+    "rejects non-IANA value %j and leaves the column unchanged",
+    async (value) => {
+      await patch("manager", { timezone: "Africa/Accra" });
+      const res = await patch("manager", { timezone: value });
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.code).toBe("VAL_001");
+      expect(body.error.errors).toEqual([
+        expect.objectContaining({ field: "timezone" }),
+      ]);
+      expect((await column())?.timezone).toBe("Africa/Accra");
+    },
+  );
+
+  it.each(["UTC", "Africa/Accra"])("accepts %s", async (value) => {
+    expect((await patch("manager", { timezone: value })).status).toBe(200);
+    expect((await column())?.timezone).toBe(value);
+  });
+
+  it("saves another field without touching the timezone when none is sent", async () => {
+    await patch("manager", { timezone: "Asia/Tokyo" });
+    const res = await patch("manager", { description: "tz-untouched" });
+    expect(res.status).toBe(200);
+    const row = await column();
+    expect(row?.description).toBe("tz-untouched");
+    expect(row?.timezone).toBe("Asia/Tokyo");
+  });
 });
