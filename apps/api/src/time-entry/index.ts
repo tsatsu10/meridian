@@ -1,77 +1,103 @@
 import { zValidator } from "@hono/zod-validator";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import createTimeEntry from "./controllers/create-time-entry";
+import { idParamSchema, rejectInvalid } from "../clients/lib/validation";
+import { getDatabase } from "../database/connection";
+import { taskTable, userTable } from "../database/schema";
+import { NotFoundError, UnauthorizedError } from "../utils/errors";
+import getRunningTimer from "./controllers/get-running-timer";
 import getTimeEntriesByTaskId from "./controllers/get-time-entries";
 import getTimeEntry from "./controllers/get-time-entry";
-import updateTimeEntry from "./controllers/update-time-entry";
+import startTimer from "./controllers/start-timer";
+import stopTimer from "./controllers/stop-timer";
+import { authorizeProject, presentEntry } from "./lib/access";
 
+/**
+ * Deliberately no startTime, endTime or duration: the server's clock decides
+ * all three. z.object strips anything else a client sends.
+ */
+const startTimerSchema = z.object({
+  projectId: z.string().min(1),
+  taskId: z.string().min(1).optional(),
+  description: z.string().trim().max(2000).optional(),
+});
+
+async function callerId(userEmail: string | undefined): Promise<string> {
+  if (!userEmail) throw new UnauthorizedError();
+  const [user] = await getDatabase()
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.email, userEmail))
+    .limit(1);
+  if (!user) throw new UnauthorizedError();
+  return user.id;
+}
+
+/**
+ * Time entries. Every route is scoped to the workspace that owns the entry's
+ * project, and costRate is stripped unless the caller holds canManageClients
+ * there (see lib/access.ts).
+ *
+ * The legacy POST / and PUT /:id are gone: POST let any signed-in user create
+ * an entry on any workspace's task, and PUT took a client-supplied duration.
+ * Time is recorded through start/stop (and manual entry), never typed in.
+ *
+ * Static paths are registered before /:id so it cannot swallow them.
+ */
 const timeEntry = new Hono<{
   Variables: {
     userEmail: string;
   };
 }>()
+  .post(
+    "/start",
+    zValidator("json", startTimerSchema, rejectInvalid),
+    async (c) => {
+      const email = c.get("userEmail");
+      const userId = await callerId(email);
+      const entry = await startTimer({ userId, ...c.req.valid("json") });
+      return c.json(await presentEntry(email, entry), 201);
+    },
+  )
+  .post("/stop", async (c) => {
+    // The body is never read: a stop carries no client-supplied values.
+    const email = c.get("userEmail");
+    const entry = await stopTimer({ userId: await callerId(email) });
+    return c.json(await presentEntry(email, entry));
+  })
+  .get("/running", async (c) => {
+    const email = c.get("userEmail");
+    const running = await getRunningTimer(await callerId(email));
+    if (!running) return c.json(null);
+    return c.json({
+      ...(await presentEntry(email, running.entry)),
+      project: running.project,
+    });
+  })
   .get(
     "/task/:taskId",
-    zValidator("param", z.object({ taskId: z.string() })),
+    zValidator("param", z.object({ taskId: z.string().min(1) }), rejectInvalid),
     async (c) => {
       const { taskId } = c.req.valid("param");
-      const timeEntries = await getTimeEntriesByTaskId(taskId);
-      return c.json(timeEntries);
+      const [task] = await getDatabase()
+        .select({ projectId: taskTable.projectId })
+        .from(taskTable)
+        .where(eq(taskTable.id, taskId))
+        .limit(1);
+      if (!task) throw new NotFoundError("Task");
+      await authorizeProject(c.get("userEmail"), task.projectId, "Task");
+      // This projection carries no costRate, so R6 holds by construction.
+      return c.json(await getTimeEntriesByTaskId(taskId));
     },
   )
-  .get("/:id", zValidator("param", z.object({ id: z.string() })), async (c) => {
+  .get("/:id", zValidator("param", idParamSchema, rejectInvalid), async (c) => {
     const { id } = c.req.valid("param");
-    const timeEntry = await getTimeEntry(id);
-    return c.json(timeEntry);
-  })
-  .post(
-    "/",
-    zValidator(
-      "json",
-      z.object({
-        taskId: z.string(),
-        description: z.string().optional(),
-        startTime: z.string(),
-      }),
-    ),
-    async (c) => {
-      const { taskId, description, startTime } = c.req.valid("json");
-      const userEmail = c.get("userEmail");
-
-      const timeEntry = await createTimeEntry({
-        taskId,
-        userEmail,
-        description,
-        startTime: new Date(startTime),
-      });
-
-      return c.json(timeEntry);
-    },
-  )
-  .put(
-    "/:id",
-    zValidator("param", z.object({ id: z.string() })),
-    zValidator(
-      "json",
-      z.object({
-        endTime: z.string(),
-        // Seconds.
-        durationSeconds: z.number().int().min(0),
-      }),
-    ),
-    async (c) => {
-      const { id } = c.req.valid("param");
-      const { endTime, durationSeconds } = c.req.valid("json");
-
-      const timeEntry = await updateTimeEntry(
-        id,
-        new Date(endTime),
-        durationSeconds,
-      );
-
-      return c.json(timeEntry);
-    },
-  );
+    const email = c.get("userEmail");
+    const entry = await getTimeEntry(id);
+    if (!entry) throw new NotFoundError("Time entry");
+    await authorizeProject(email, entry.projectId, "Time entry");
+    return c.json(await presentEntry(email, entry));
+  });
 
 export default timeEntry;

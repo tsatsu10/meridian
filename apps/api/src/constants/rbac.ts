@@ -51,6 +51,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canViewPublicProjects: true,
     canViewAssignedTasks: true,
     canUpdateAssignedTasks: true,
+    // Contractors bill time. Starting a timer also requires an active role
+    // in the project's workspace; see time-entry/lib/access.ts.
+    canTrackTime: true,
   },
   client: {
     canViewPublicProjects: true,
@@ -70,6 +73,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canCreateComments: true,
     canViewTeam: true,
     canViewProjectMilestones: true,
+    canTrackTime: true,
   },
   "team-lead": {
     canViewClients: true,
@@ -92,6 +96,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canManageTeamMembers: true,
     canViewProjectMilestones: true,
     canManageProjectMilestones: true,
+    canTrackTime: true,
   },
   "project-viewer": {
     canViewWorkspace: true,
@@ -126,6 +131,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canManageSubtaskHierarchy: true,
     canViewProjectMilestones: true,
     canManageProjectMilestones: true,
+    canTrackTime: true,
   },
   "workspace-viewer": {
     canViewWorkspace: true,
@@ -163,6 +169,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canManageTeamMembers: true,
     canViewProjectMilestones: true,
     canManageProjectMilestones: true,
+    canTrackTime: true,
   },
   "workspace-manager": {
     canViewClients: true,
