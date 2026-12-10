@@ -269,7 +269,9 @@ const project = new Hono<{
   )
   .put(
     "/:projectId",
-    rbacMiddleware.canEditProjects,
+    // SECURITY: project-scoped, not the unscoped canEditProjects gate, which let
+    // a manager of ANY workspace edit a project in every other workspace.
+    requireProjectPermission("canEditProjects"),
     zValidator("param", z.object({ projectId: z.string() })),
     zValidator(
       "json",
