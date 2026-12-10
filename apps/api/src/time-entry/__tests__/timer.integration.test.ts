@@ -24,6 +24,7 @@ import {
   engagementTable,
   projectTable,
   rateCardTable,
+  roleAssignmentTable,
   taskTable,
   timeEntryTable,
   userTable,
@@ -44,6 +45,7 @@ const roles = [
   "outsider",
   "racer",
   "http",
+  "contractor",
 ] as const;
 type Who = (typeof roles)[number];
 
@@ -170,6 +172,15 @@ describe.skipIf(!dbAvailable)("timer (integration)", () => {
       null,
     );
     taskId = await insertTask(projectId, "Client task");
+    // A contractor restricted to the client project only (R21).
+    await getDatabase()
+      .insert(roleAssignmentTable)
+      .values({
+        userId: users.contractor.id,
+        role: "contractor",
+        workspaceId,
+        projectIds: [projectId],
+      });
     otherProjectTaskId = await insertTask(otherProjectId, "Internal task");
 
     // Effective well before every injected start time, so the 14-hours-ago
@@ -512,6 +523,79 @@ describe.skipIf(!dbAvailable)("timer (integration)", () => {
       it("cannot list workspace A's task entries", async () => {
         const res = await call("outsider", `/api/time-entry/task/${taskId}`);
         expect(res.status).toBe(404);
+      });
+    });
+
+    describe("an assignment restricted to some projects (R21)", () => {
+      // projectId is P1 (in the contractor's projectIds); otherProjectId is
+      // P2, in the same workspace but outside the restriction.
+      let p1EntryId = "";
+      let p2EntryId = "";
+
+      beforeAll(async () => {
+        p1EntryId = (await startTimer({ userId, projectId })).id;
+        p2EntryId = (await startTimer({ userId, projectId: otherProjectId }))
+          .id;
+        await stopTimer({ userId });
+      });
+
+      it("lets a contractor start a timer on a project in its projectIds", async () => {
+        const res = await call("contractor", "/api/time-entry/start", {
+          method: "POST",
+          body: { projectId },
+        });
+        expect(res.status).toBe(201);
+        await call("contractor", "/api/time-entry/stop", { method: "POST" });
+      });
+
+      it("answers 404 when the contractor starts a timer on a project outside them", async () => {
+        const res = await call("contractor", "/api/time-entry/start", {
+          method: "POST",
+          body: { projectId: otherProjectId },
+        });
+        expect(res.status).toBe(404);
+        const running = await getDatabase()
+          .select({ id: timeEntryTable.id })
+          .from(timeEntryTable)
+          .where(
+            and(
+              eq(timeEntryTable.userId, users.contractor.id),
+              eq(timeEntryTable.projectId, otherProjectId),
+            ),
+          );
+        expect(running).toHaveLength(0);
+      });
+
+      it("answers 404 for an entry on a project outside them, 200 inside", async () => {
+        const outside = await call(
+          "contractor",
+          `/api/time-entry/${p2EntryId}`,
+        );
+        expect(outside.status).toBe(404);
+        const inside = await call("contractor", `/api/time-entry/${p1EntryId}`);
+        expect(inside.status).toBe(200);
+      });
+
+      it("answers 404 for a task on a project outside them, 200 inside", async () => {
+        const outside = await call(
+          "contractor",
+          `/api/time-entry/task/${otherProjectTaskId}`,
+        );
+        expect(outside.status).toBe(404);
+        const inside = await call(
+          "contractor",
+          `/api/time-entry/task/${taskId}`,
+        );
+        expect(inside.status).toBe(200);
+      });
+
+      it("leaves a member with no projectIds workspace-wide", async () => {
+        const res = await call("http", "/api/time-entry/start", {
+          method: "POST",
+          body: { projectId: otherProjectId },
+        });
+        expect(res.status).toBe(201);
+        await call("http", "/api/time-entry/stop", { method: "POST" });
       });
     });
 

@@ -1,9 +1,8 @@
-import { and, desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { isUniqueViolation } from "../../clients/lib/duplicate-name";
 import { getDatabase } from "../../database/connection";
 import {
   projectTable,
-  roleAssignmentTable,
   taskTable,
   timeEntryTable,
   userTable,
@@ -50,7 +49,14 @@ async function startTimer(
     .limit(1);
   if (!user) throw new NotFoundError("User");
 
-  await authorizeProject(user.email, input.projectId, "Project", TRACK_TIME);
+  // Authorization and pricing read the same governing assignment, so the
+  // role that allowed this timer is the role it is priced under.
+  const grant = await authorizeProject(
+    user.email,
+    input.projectId,
+    "Project",
+    TRACK_TIME,
+  );
 
   const [project] = await db
     .select({
@@ -77,21 +83,6 @@ async function startTimer(
     }
   }
 
-  // The rate ladder's role rung reads the caller's role in THIS workspace;
-  // the most recent active assignment wins when there are several.
-  const [assignment] = await db
-    .select({ role: roleAssignmentTable.role })
-    .from(roleAssignmentTable)
-    .where(
-      and(
-        eq(roleAssignmentTable.userId, input.userId),
-        eq(roleAssignmentTable.workspaceId, project.workspaceId),
-        eq(roleAssignmentTable.isActive, true),
-      ),
-    )
-    .orderBy(desc(roleAssignmentTable.assignedAt), desc(roleAssignmentTable.id))
-    .limit(1);
-
   try {
     return await db.transaction(async (tx) => {
       await stopRunningEntry(tx, input.userId, now);
@@ -101,7 +92,7 @@ async function startTimer(
           workspaceId: project.workspaceId,
           engagementId: project.engagementId,
           userId: input.userId,
-          role: assignment?.role ?? null,
+          role: grant.role,
           at: now,
         },
         tx,
