@@ -16,7 +16,7 @@ import {
 import { resolveRate } from "../resolve-rate";
 
 const FIXTURE = "resolve-rate-fixture";
-const emails = ["owner", "a", "b", "c", "d"].map(
+const emails = ["owner", "a", "b", "c", "d", "e"].map(
   (n) => `${FIXTURE}-${n}@example.invalid`,
 );
 
@@ -29,6 +29,7 @@ let uPerson = "";
 let uRole = "";
 let uUser = "";
 let uDated = "";
+let uBlanked = "";
 const at = new Date("2026-03-01T12:00:00Z");
 
 async function connect(): Promise<boolean> {
@@ -59,11 +60,19 @@ describe.skipIf(!dbAvailable)("resolveRate (integration)", () => {
       .values(emails.map((email) => ({ email, name: FIXTURE, password: "x" })))
       .returning();
     const ids = emails.map((e) => users.find((u) => u.email === e)?.id ?? "");
-    const [owner, a, b, c, d] = ids as [string, string, string, string, string];
+    const [owner, a, b, c, d, e] = ids as [
+      string,
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
     uPerson = a;
     uRole = b;
     uUser = c;
     uDated = d;
+    uBlanked = e;
 
     const wss = await db
       .insert(workspaceTable)
@@ -161,6 +170,21 @@ describe.skipIf(!dbAvailable)("resolveRate (integration)", () => {
         userId: uDated,
         billRate: 99999,
         effectiveFrom: new Date("2099-01-01T00:00:00Z"),
+      },
+      // A superseded card, then a newer card for the same scope that leaves
+      // bill blank: the newer card is the one in force.
+      {
+        workspaceId: ws,
+        userId: uBlanked,
+        billRate: 100,
+        costRate: 30,
+        effectiveFrom: new Date("2025-01-01T00:00:00Z"),
+      },
+      {
+        workspaceId: ws,
+        userId: uBlanked,
+        costRate: 50,
+        effectiveFrom: new Date("2025-02-01T00:00:00Z"),
       },
     ]);
   });
@@ -308,6 +332,22 @@ describe.skipIf(!dbAvailable)("resolveRate (integration)", () => {
       at: new Date("2100-01-01T00:00:00Z"),
     });
     expect(future.billRate).toBe(99999);
+  });
+
+  it("does not resurrect a superseded card's value when the newer card leaves that side blank", async () => {
+    const r = await resolveRate({
+      workspaceId: ws,
+      engagementId: null,
+      userId: uBlanked,
+      role: null,
+      at,
+    });
+    // The newest user card blanks bill, so bill falls to the workspace rung
+    // rather than reading 100 from the superseded card.
+    expect(r.billRate).toBe(10000);
+    expect(r.source).toBe("workspace");
+    expect(r.costRate).toBe(50);
+    expect(r.costSource).toBe("user");
   });
 
   it("never uses another workspace's cards or engagement", async () => {

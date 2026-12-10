@@ -32,8 +32,9 @@ type DbHandle = Pick<ReturnType<typeof getDatabase>, "select">;
  *   4. user               card: no engagement + this user
  *   5. workspace          card: no engagement, user or role
  *
- * Within a rung, only cards already effective at `at` apply and the latest
- * effectiveFrom wins. Returns null rather than guessing: a guessed rate is an
+ * Within a rung, only cards already effective at `at` apply and the newest
+ * one (latest effectiveFrom, then latest createdAt) is in force for both
+ * sides: a blank side on it falls to the next rung, never to an older card. Returns null rather than guessing: a guessed rate is an
  * invoice line nobody can defend.
  */
 export async function resolveRate(
@@ -102,8 +103,11 @@ export async function resolveRate(
     engagementBill = row?.defaultBillRate ?? null;
   }
 
+  // Each list is one exact scope, newest first. The newest card is the one in
+  // force; a blank side on it contributes nothing (the ladder falls through)
+  // and must not resurrect a superseded card's value.
   const first = (side: "billRate" | "costRate", list: Card[]): number | null =>
-    list.find((c) => c[side] !== null)?.[side] ?? null;
+    list[0]?.[side] ?? null;
 
   const billLadder: [RateSource, number | null][] = [
     ["engagement_person", first("billRate", personCards)],
