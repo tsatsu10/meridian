@@ -606,6 +606,46 @@ describe("CreateProjectModal", () => {
       expect(body).toHaveProperty("engagementId", "eng-1");
     });
 
+    it("a successful create invalidates the clients subtree (client detail Projects)", async () => {
+      const user = userEvent.setup();
+      const { client } = await import("@meridian/libs");
+      (
+        client.project.$post as unknown as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: "p1" }),
+      });
+      const queryClient = new QueryClient({
+        defaultOptions: {
+          queries: { retry: false },
+          mutations: { retry: false },
+        },
+      });
+      const clientProjects = ["clients", "workspace-123", "c-1", "projects"];
+      queryClient.setQueryData(clientProjects, []);
+      render(<CreateProjectModal open={true} onClose={mockOnClose} />, {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        ),
+      });
+      await goToReview(user, "Client work", async (u) => {
+        const picker = await screen.findByRole("combobox", {
+          name: /client engagement/i,
+        });
+        await screen.findByRole("option", { name: "Website retainer" });
+        await u.selectOptions(picker, "eng-1");
+      });
+      await user.click(screen.getByRole("button", { name: /create project/i }));
+
+      await waitFor(() =>
+        expect(queryClient.getQueryState(clientProjects)?.isInvalidated).toBe(
+          true,
+        ),
+      );
+    });
+
     it("shows a 400 on engagementId inline, back at the picker", async () => {
       const user = userEvent.setup();
       const { client } = await import("@meridian/libs");

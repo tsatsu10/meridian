@@ -67,6 +67,7 @@ import { cn } from "@/lib/cn";
 import useProjectStore from "@/store/project";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
+import { invalidateWorkspaceProjectSurface } from "@/lib/dashboard/invalidate-workspace-project-surface";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -432,9 +433,11 @@ export function ProjectSettings() {
       queryClient.invalidateQueries({
         queryKey: ["project", project?.id],
       });
-      queryClient.invalidateQueries({
-        queryKey: ["projects", project?.workspaceId],
-      });
+      // Projects hub, dashboard, and the client detail's Projects list.
+      invalidateWorkspaceProjectSurface(
+        queryClient,
+        project?.workspaceId ?? workspaceId,
+      );
 
       toast.success("Project updated successfully");
     } catch (error) {

@@ -261,4 +261,38 @@ describe("project settings engagement picker", () => {
       ),
     ).toBe(false);
   });
+
+  // Last: the page reads the project store, which an earlier render fills.
+  it("a save invalidates the clients subtree, so the client's Projects list is fresh", async () => {
+    const user = userEvent.setup();
+    saveLink(null);
+    answerWith(okPut);
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    const clientProjects = ["clients", "ws-1", "c-1", "projects"];
+    queryClient.setQueryData(clientProjects, []);
+    render(<ProjectSettings />, {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      ),
+    });
+    await screen.findByRole("option", { name: "Website retainer" });
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: /client engagement/i }),
+      "eng-1",
+    );
+    await user.click(screen.getByRole("button", { name: /save changes/i }));
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(clientProjects)?.isInvalidated).toBe(
+        true,
+      ),
+    );
+  });
 });

@@ -65,7 +65,12 @@ import { useRBACAuth } from "@/lib/permissions";
 import useWorkspaceStore from "@/store/workspace";
 import { toast } from "sonner";
 import { useRouter } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { invalidateWorkspaceProjectSurface } from "@/lib/dashboard/invalidate-workspace-project-surface";
 import { client } from "@meridian/libs";
 import { getTemplates } from "@/fetchers/templates/get-templates";
 
@@ -197,6 +202,8 @@ export default function CreateProjectModal({
     };
   }, [open, workspace?.id]);
 
+  const queryClient = useQueryClient();
+
   // Create project mutation - we'll pass data during the mutation call
   const createProjectMutation = useMutation({
     mutationFn: async () => {
@@ -276,6 +283,11 @@ export default function CreateProjectModal({
       }
 
       return await response.json();
+    },
+    onSuccess: () => {
+      if (workspace?.id) {
+        invalidateWorkspaceProjectSurface(queryClient, workspace.id);
+      }
     },
   });
 
