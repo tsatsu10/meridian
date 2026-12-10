@@ -20,7 +20,9 @@ export function getEngagements(
 }
 
 export function getEngagement(engagementId: string) {
-  return apiRequest<EngagementDto>(`/engagements/${engagementId}`);
+  return apiRequest<EngagementDto>(
+    `/engagements/${encodeURIComponent(engagementId)}`,
+  );
 }
 
 export function createEngagement(
@@ -37,14 +39,20 @@ export function updateEngagement(
   engagementId: string,
   patch: UpdateEngagementInput,
 ) {
-  return apiRequest<EngagementDto>(`/engagements/${engagementId}`, {
-    method: "PATCH",
-    body: patch,
-  });
+  return apiRequest<EngagementDto>(
+    `/engagements/${encodeURIComponent(engagementId)}`,
+    {
+      method: "PATCH",
+      body: patch,
+    },
+  );
 }
 
 export function archiveEngagement(engagementId: string) {
-  return apiRequest<EngagementDto>(`/engagements/${engagementId}/archive`, {
-    method: "POST",
-  });
+  return apiRequest<EngagementDto>(
+    `/engagements/${encodeURIComponent(engagementId)}/archive`,
+    {
+      method: "POST",
+    },
+  );
 }

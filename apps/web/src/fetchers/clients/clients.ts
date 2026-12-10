@@ -20,7 +20,7 @@ export function getClients(
 }
 
 export function getClient(clientId: string) {
-  return apiRequest<ClientDto>(`/clients/${clientId}`);
+  return apiRequest<ClientDto>(`/clients/${encodeURIComponent(clientId)}`);
 }
 
 export function createClient(workspaceId: string, input: CreateClientInput) {
@@ -31,31 +31,41 @@ export function createClient(workspaceId: string, input: CreateClientInput) {
 }
 
 export function updateClient(clientId: string, patch: UpdateClientInput) {
-  return apiRequest<ClientDto>(`/clients/${clientId}`, {
+  return apiRequest<ClientDto>(`/clients/${encodeURIComponent(clientId)}`, {
     method: "PATCH",
     body: patch,
   });
 }
 
 export function archiveClient(clientId: string) {
-  return apiRequest<ClientDto>(`/clients/${clientId}/archive`, {
-    method: "POST",
-  });
+  return apiRequest<ClientDto>(
+    `/clients/${encodeURIComponent(clientId)}/archive`,
+    {
+      method: "POST",
+    },
+  );
 }
 
 export function getClientProjects(clientId: string) {
-  return apiRequest<ClientProjectDto[]>(`/clients/${clientId}/projects`);
+  return apiRequest<ClientProjectDto[]>(
+    `/clients/${encodeURIComponent(clientId)}/projects`,
+  );
 }
 
 export function getContacts(clientId: string) {
-  return apiRequest<ContactDto[]>(`/clients/${clientId}/contacts`);
+  return apiRequest<ContactDto[]>(
+    `/clients/${encodeURIComponent(clientId)}/contacts`,
+  );
 }
 
 export function addContact(clientId: string, input: ContactInput) {
-  return apiRequest<ContactDto>(`/clients/${clientId}/contacts`, {
-    method: "POST",
-    body: input,
-  });
+  return apiRequest<ContactDto>(
+    `/clients/${encodeURIComponent(clientId)}/contacts`,
+    {
+      method: "POST",
+      body: input,
+    },
+  );
 }
 
 export function updateContact(
@@ -63,15 +73,18 @@ export function updateContact(
   contactId: string,
   patch: UpdateContactInput,
 ) {
-  return apiRequest<ContactDto>(`/clients/${clientId}/contacts/${contactId}`, {
-    method: "PATCH",
-    body: patch,
-  });
+  return apiRequest<ContactDto>(
+    `/clients/${encodeURIComponent(clientId)}/contacts/${encodeURIComponent(contactId)}`,
+    {
+      method: "PATCH",
+      body: patch,
+    },
+  );
 }
 
 export function removeContact(clientId: string, contactId: string) {
   return apiRequest<{ success: boolean }>(
-    `/clients/${clientId}/contacts/${contactId}`,
+    `/clients/${encodeURIComponent(clientId)}/contacts/${encodeURIComponent(contactId)}`,
     { method: "DELETE" },
   );
 }
