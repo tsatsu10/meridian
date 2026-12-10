@@ -3,7 +3,7 @@
  * Updates workspace configuration with validation
  */
 
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { getDatabase } from "../../database/connection";
 import {
   workspaceTable,
@@ -14,20 +14,25 @@ import { ForbiddenError, NotFoundError } from "../../core/ErrorHandler";
 import { ValidationError } from "../../utils/errors";
 
 /**
- * The canonical IANA zone names. Intl.DateTimeFormat alone is too lax: it also
- * accepts offsets ("+01:00"), case variants and legacy aliases ("EST"), none
- * of which survive a DST change or read the same way in Postgres.
+ * A timezone is valid only if it is exactly "UTC", or it contains a "/"
+ * (rejecting abbreviations like "EST" and bare offsets), exists
+ * case-sensitively in Postgres pg_timezone_names (Postgres is the authority:
+ * day and billing-period boundaries are computed there), and the JS runtime
+ * can also format dates in it. The name is bound as a parameter, never
+ * interpolated.
  */
-const IANA_ZONES: ReadonlySet<string> = new Set([
-  "UTC",
-  ...(
-    Intl as unknown as { supportedValuesOf: (key: string) => string[] }
-  ).supportedValuesOf("timeZone"),
-]);
-
-/** True only for "UTC" or an exact canonical IANA zone name. */
-export function isValidTimeZone(timeZone: string): boolean {
-  return IANA_ZONES.has(timeZone);
+export async function isValidTimeZone(timeZone: string): Promise<boolean> {
+  if (timeZone === "UTC") return true;
+  if (!timeZone.includes("/")) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+  } catch {
+    return false;
+  }
+  const rows = await getDatabase().execute(
+    sql`select 1 from pg_timezone_names where name = ${timeZone} limit 1`,
+  );
+  return rows.length > 0;
 }
 
 /**
@@ -156,7 +161,7 @@ export default async function updateWorkspaceSettings(
   // JSONB preference. An invalid zone would make every day boundary throw at
   // read time, far from here, so refuse it now.
   if (updates.timezone !== undefined) {
-    if (!isValidTimeZone(updates.timezone)) {
+    if (!(await isValidTimeZone(updates.timezone))) {
       throw new ValidationError("Invalid timezone", undefined, [
         {
           field: "timezone",

@@ -157,10 +157,13 @@ describe.skipIf(!dbAvailable)("workspace timezone (integration)", () => {
     },
   );
 
-  it.each(["UTC", "Africa/Accra"])("accepts %s", async (value) => {
-    expect((await patch("manager", { timezone: value })).status).toBe(200);
-    expect((await column())?.timezone).toBe(value);
-  });
+  it.each(["UTC", "Africa/Accra", "Asia/Kolkata", "Asia/Calcutta"])(
+    "accepts %s",
+    async (value) => {
+      expect((await patch("manager", { timezone: value })).status).toBe(200);
+      expect((await column())?.timezone).toBe(value);
+    },
+  );
 
   it("saves another field without touching the timezone when none is sent", async () => {
     await patch("manager", { timezone: "Asia/Tokyo" });
