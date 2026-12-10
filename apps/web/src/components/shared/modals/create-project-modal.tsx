@@ -1,6 +1,11 @@
 "use client";
 
-import { getErrorMessage } from "@/lib/error-utils";
+import { userMessage } from "@/lib/user-message";
+import { ApiError, errorFromResponseText } from "@/lib/api-request";
+import {
+  EngagementPicker,
+  type EngagementChoice,
+} from "@/components/engagements/engagement-picker";
 
 import React, { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
@@ -103,6 +108,10 @@ export default function CreateProjectModal({
   const [selectedTemplate, setSelectedTemplate] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("custom");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  // undefined = not chosen yet; null = Internal (a deliberate "no client").
+  const [engagementChoice, setEngagementChoice] =
+    useState<EngagementChoice>(undefined);
+  const [engagementError, setEngagementError] = useState<string | undefined>();
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -219,6 +228,8 @@ export default function CreateProjectModal({
         name: formData.name.trim(),
         description: formData.description?.trim() || "",
         slug: slug || "project",
+        // Always sent: null is the stored "Internal" decision.
+        engagementId: engagementChoice ?? null,
         icon:
           selectedTemplate === "custom"
             ? "Settings"
@@ -261,7 +272,7 @@ export default function CreateProjectModal({
       if (!response.ok) {
         const errorData = await response.text();
         console.error("Project creation failed:", errorData);
-        throw new Error(errorData || "Failed to create project");
+        throw errorFromResponseText(response.status, errorData);
       }
 
       return await response.json();
@@ -279,6 +290,8 @@ export default function CreateProjectModal({
     setSelectedTemplate("");
     setSelectedCategory("custom");
     setSearchQuery("");
+    setEngagementChoice(undefined);
+    setEngagementError(undefined);
     setFormData({
       name: "",
       description: "",
@@ -370,7 +383,12 @@ export default function CreateProjectModal({
       return;
     }
 
+    if (engagementChoice === undefined) {
+      return;
+    }
+
     try {
+      setEngagementError(undefined);
       void (await createProjectMutation.mutateAsync());
 
       toast.success("Project created successfully!");
@@ -383,7 +401,17 @@ export default function CreateProjectModal({
       });
     } catch (error) {
       console.error("Failed to create project:", error);
-      toast.error(getErrorMessage(error) || "Failed to create project");
+      const fieldMessage =
+        error instanceof ApiError
+          ? error.fieldMessage("engagementId")
+          : undefined;
+      if (fieldMessage) {
+        // The picker lives on step 2: take the user to it with the reason.
+        setEngagementError(fieldMessage);
+        setStep(2);
+        return;
+      }
+      toast.error(userMessage(error, "create the project"));
     }
   };
 
@@ -994,6 +1022,22 @@ export default function CreateProjectModal({
                       </Select>
                     </div>
 
+                    <EngagementPicker
+                      id="project-engagement"
+                      workspaceId={workspace?.id}
+                      value={engagementChoice}
+                      onChange={(next) => {
+                        setEngagementChoice(next);
+                        setEngagementError(undefined);
+                      }}
+                      error={engagementError}
+                      hint={
+                        engagementChoice === undefined
+                          ? "Choose the engagement this work is billed to, or Internal."
+                          : undefined
+                      }
+                    />
+
                     {canSetBudget && (
                       <div className="space-y-2">
                         <Label htmlFor="budget">Budget (USD)</Label>
@@ -1226,6 +1270,19 @@ export default function CreateProjectModal({
 
                       <div>
                         <Label className="text-sm text-muted-foreground">
+                          Billing
+                        </Label>
+                        <p className="text-sm">
+                          {engagementChoice === undefined
+                            ? "Not chosen yet"
+                            : engagementChoice === null
+                              ? "Internal — no client"
+                              : "Linked to the engagement you chose"}
+                        </p>
+                      </div>
+
+                      <div>
+                        <Label className="text-sm text-muted-foreground">
                           Duration
                         </Label>
                         <p className="text-sm">
@@ -1319,6 +1376,15 @@ export default function CreateProjectModal({
           </div>
 
           <div className="flex items-center space-x-2">
+            {step === 3 && engagementChoice === undefined && (
+              <p
+                id="create-project-engagement-needed"
+                className="text-sm text-muted-foreground"
+              >
+                Choose the engagement this work is billed to, or Internal. Use
+                Back to pick one.
+              </p>
+            )}
             <Button
               variant="outline"
               onClick={handleClose}
@@ -1342,8 +1408,15 @@ export default function CreateProjectModal({
             ) : (
               <Button
                 onClick={handleSubmit}
+                aria-describedby={
+                  engagementChoice === undefined
+                    ? "create-project-engagement-needed"
+                    : undefined
+                }
                 disabled={
-                  createProjectMutation.isPending || !formData.name.trim()
+                  createProjectMutation.isPending ||
+                  !formData.name.trim() ||
+                  engagementChoice === undefined
                 }
                 className="glass-card bg-primary/10 hover:bg-primary/20 text-primary border-primary/20"
               >

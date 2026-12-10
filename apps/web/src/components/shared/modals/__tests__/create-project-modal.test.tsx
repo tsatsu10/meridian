@@ -105,9 +105,60 @@ const TestWrapperWithMocks = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
+global.fetch = vi.fn();
+const mockFetch = global.fetch as unknown as ReturnType<typeof vi.fn>;
+
+const ENGAGEMENTS = [
+  {
+    id: "eng-1",
+    clientId: "c-1",
+    clientName: "Acme",
+    name: "Website retainer",
+    type: "retainer",
+    status: "active",
+    isArchived: false,
+  },
+];
+
+async function chooseInternal(user: ReturnType<typeof userEvent.setup>) {
+  const picker = await screen.findByRole("combobox", {
+    name: /client engagement/i,
+  });
+  await user.selectOptions(
+    picker,
+    screen.getByRole("option", { name: /internal — no client/i }),
+  );
+}
+
+// Walks the wizard to the review step with a name typed in.
+async function goToReview(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+  choose: ((user: ReturnType<typeof userEvent.setup>) => Promise<void>) | null,
+) {
+  await user.click(await screen.findByText(/custom project/i));
+  const nameInput = await screen.findByLabelText(
+    /project name/i,
+    {},
+    { timeout: 5000 },
+  );
+  await user.clear(nameInput);
+  await user.type(nameInput, name);
+  if (choose) await choose(user);
+  await user.click(screen.getByRole("button", { name: /next/i }));
+  await waitFor(() => screen.getByText(/project summary/i));
+}
+
 describe("CreateProjectModal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // Members and engagements both go through fetch; answer by URL.
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () =>
+        String(url).includes("/engagements") ? ENGAGEMENTS : [],
+    }));
     mockNavigate.mockClear();
     mockHasPermission.mockReturnValue(true);
     mockOnClose.mockClear();
@@ -403,6 +454,7 @@ describe("CreateProjectModal", () => {
         { timeout: 5000 },
       );
       await user.type(nameInput, "Test Project");
+      await chooseInternal(user);
 
       await user.click(screen.getByRole("button", { name: /next/i }));
 
@@ -440,6 +492,7 @@ describe("CreateProjectModal", () => {
       const nameInput = await screen.findByLabelText(/project name/i);
       await user.clear(nameInput);
       await user.type(nameInput, "Test Project");
+      await chooseInternal(user);
 
       await user.click(screen.getByRole("button", { name: /next/i }));
       await waitFor(() => screen.getByText(/project summary/i));
@@ -474,6 +527,7 @@ describe("CreateProjectModal", () => {
       const nameInput = await screen.findByLabelText(/project name/i);
       await user.clear(nameInput);
       await user.type(nameInput, "Duplicate Project");
+      await chooseInternal(user);
 
       await user.click(screen.getByRole("button", { name: /next/i }));
       await waitFor(() => screen.getByText(/project summary/i));
@@ -485,6 +539,154 @@ describe("CreateProjectModal", () => {
           expect.stringContaining("already exists"),
         );
       });
+    });
+  });
+
+  describe("Engagement choice", () => {
+    it("keeps Create Project disabled until a choice is made, and says why", async () => {
+      const user = userEvent.setup();
+      render(<CreateProjectModal open={true} onClose={mockOnClose} />, {
+        wrapper: TestWrapperWithMocks,
+      });
+      await goToReview(user, "Needs choice", null);
+
+      expect(
+        screen.getByRole("button", { name: /create project/i }),
+      ).toBeDisabled();
+      expect(
+        screen.getByText(/choose the engagement this work is billed to/i),
+      ).toBeInTheDocument();
+    });
+
+    it("posts engagementId: null when Internal is chosen", async () => {
+      const user = userEvent.setup();
+      const { client } = await import("@meridian/libs");
+      (
+        client.project.$post as unknown as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: "p1" }),
+      });
+      render(<CreateProjectModal open={true} onClose={mockOnClose} />, {
+        wrapper: TestWrapperWithMocks,
+      });
+      await goToReview(user, "Internal work", chooseInternal);
+      await user.click(screen.getByRole("button", { name: /create project/i }));
+
+      await waitFor(() => expect(client.project.$post).toHaveBeenCalled());
+      const body = (client.project.$post as unknown as ReturnType<typeof vi.fn>)
+        .mock.calls[0][0].json;
+      expect(body).toHaveProperty("engagementId", null);
+    });
+
+    it("posts the engagement id when an engagement is chosen", async () => {
+      const user = userEvent.setup();
+      const { client } = await import("@meridian/libs");
+      (
+        client.project.$post as unknown as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: "p1" }),
+      });
+      render(<CreateProjectModal open={true} onClose={mockOnClose} />, {
+        wrapper: TestWrapperWithMocks,
+      });
+      await goToReview(user, "Client work", async (u) => {
+        const picker = await screen.findByRole("combobox", {
+          name: /client engagement/i,
+        });
+        await screen.findByRole("option", { name: "Website retainer" });
+        await u.selectOptions(picker, "eng-1");
+      });
+      await user.click(screen.getByRole("button", { name: /create project/i }));
+
+      await waitFor(() => expect(client.project.$post).toHaveBeenCalled());
+      const body = (client.project.$post as unknown as ReturnType<typeof vi.fn>)
+        .mock.calls[0][0].json;
+      expect(body).toHaveProperty("engagementId", "eng-1");
+    });
+
+    it("shows a 400 on engagementId inline, back at the picker", async () => {
+      const user = userEvent.setup();
+      const { client } = await import("@meridian/libs");
+      (
+        client.project.$post as unknown as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () =>
+          JSON.stringify({
+            error: {
+              message: "Invalid",
+              code: "VAL_001",
+              errors: [
+                {
+                  field: "engagementId",
+                  message: "That engagement is closed.",
+                },
+              ],
+            },
+          }),
+      });
+      render(<CreateProjectModal open={true} onClose={mockOnClose} />, {
+        wrapper: TestWrapperWithMocks,
+      });
+      await goToReview(user, "Client work", chooseInternal);
+      await user.click(screen.getByRole("button", { name: /create project/i }));
+
+      const alert = await screen.findByText("That engagement is closed.");
+      expect(alert).toHaveAttribute("role", "alert");
+      expect(
+        screen.getByRole("combobox", { name: /client engagement/i }),
+      ).toHaveAccessibleDescription(/that engagement is closed/i);
+    });
+
+    it("routes a 403 through userMessage rather than hand-written copy", async () => {
+      const user = userEvent.setup();
+      const { client } = await import("@meridian/libs");
+      const { toast } = await import("sonner");
+      (
+        client.project.$post as unknown as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({
+        ok: false,
+        status: 403,
+        text: async () =>
+          JSON.stringify({ error: { message: "You can't view clients." } }),
+      });
+      render(<CreateProjectModal open={true} onClose={mockOnClose} />, {
+        wrapper: TestWrapperWithMocks,
+      });
+      await goToReview(user, "Client work", chooseInternal);
+      await user.click(screen.getByRole("button", { name: /create project/i }));
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          expect.stringMatching(/^Couldn't create the project/),
+        ),
+      );
+    });
+
+    it("without canViewClients offers only Internal and requests no engagements", async () => {
+      const user = userEvent.setup();
+      mockHasPermission.mockImplementation(
+        (key: string) => key !== "canViewClients",
+      );
+      render(<CreateProjectModal open={true} onClose={mockOnClose} />, {
+        wrapper: TestWrapperWithMocks,
+      });
+      await user.click(await screen.findByText(/custom project/i));
+      const picker = await screen.findByRole("combobox", {
+        name: /client engagement/i,
+      });
+      expect(
+        screen.getByRole("option", { name: /internal — no client/i }),
+      ).toBeInTheDocument();
+      expect(picker.querySelectorAll("optgroup")).toHaveLength(0);
+      expect(
+        mockFetch.mock.calls.some(([url]) =>
+          String(url).includes("/engagements"),
+        ),
+      ).toBe(false);
     });
   });
 

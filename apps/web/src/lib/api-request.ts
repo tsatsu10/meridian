@@ -82,3 +82,26 @@ export async function apiRequest<T>(
   }
   return (await response.json()) as T;
 }
+
+/**
+ * For callers that already consumed the body as text (the typed RPC client
+ * paths). A standard error envelope becomes an ApiError so field errors
+ * survive; anything else stays a plain Error carrying the text.
+ */
+export function errorFromResponseText(status: number, text: string): Error {
+  try {
+    const body = JSON.parse(text) as ErrorEnvelope;
+    const err = body?.error;
+    if (err && typeof err === "object") {
+      return new ApiError(
+        err.message || `Request failed with status ${status}`,
+        status,
+        err.code,
+        Array.isArray(err.errors) ? err.errors : [],
+      );
+    }
+  } catch {
+    // not JSON: fall through
+  }
+  return new Error(text);
+}

@@ -97,6 +97,8 @@ import React, { createElement, useEffect, useState, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { userMessage } from "@/lib/user-message";
+import { ApiError } from "@/lib/api-request";
+import { EngagementPicker } from "@/components/engagements/engagement-picker";
 import { z } from "zod";
 import LazyDashboardLayout from "@/components/performance/lazy-dashboard-layout";
 import UniversalHeader from "@/components/dashboard/universal-header";
@@ -184,7 +186,7 @@ export const Route = createFileRoute(
   component: ProjectSettings,
 });
 
-function ProjectSettings() {
+export function ProjectSettings() {
   const { projectId, workspaceId } = Route.useParams();
   const { data: projectData, isLoading: projectLoading } = useGetProject({
     id: projectId,
@@ -202,6 +204,18 @@ function ProjectSettings() {
     }
   }, [projectData, setProject]);
   const [confirmProjectName, setConfirmProjectName] = useState("");
+  // The stored link is the starting point: null already means "Internal", a
+  // decision someone made, so it is shown as such rather than asking again.
+  // `picked` holds only what the user changed this session.
+  const savedEngagementId: string | null =
+    (projectData as { engagementId?: string | null } | undefined)
+      ?.engagementId ?? null;
+  const [pickedEngagement, setPickedEngagement] = useState<
+    string | null | undefined
+  >(undefined);
+  const [engagementError, setEngagementError] = useState<string | undefined>();
+  const engagementValue =
+    pickedEngagement === undefined ? savedEngagementId : pickedEngagement;
   const { mutateAsync: updateProject, isPending } = useUpdateProject();
   const { mutateAsync: archiveProject } = useArchiveProject();
   const { mutateAsync: deleteProject, isPending: isDeleting } =
@@ -400,13 +414,20 @@ function ProjectSettings() {
 
   const onSubmit = async (data: ProjectFormValues) => {
     try {
+      setEngagementError(undefined);
       await updateProject({
         id: project?.id ?? "",
         name: data.name,
         icon: data.icon,
         slug: data.slug,
         description: data.description ?? "",
+        // Only when it changed: an untouched link must not be re-validated
+        // (it may have been closed since) or sent at all.
+        ...(engagementValue !== savedEngagementId
+          ? { engagementId: engagementValue }
+          : {}),
       });
+      setPickedEngagement(undefined);
 
       queryClient.invalidateQueries({
         queryKey: ["project", project?.id],
@@ -417,9 +438,15 @@ function ProjectSettings() {
 
       toast.success("Project updated successfully");
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to update project",
-      );
+      const fieldMessage =
+        error instanceof ApiError
+          ? error.fieldMessage("engagementId")
+          : undefined;
+      if (fieldMessage) {
+        setEngagementError(fieldMessage);
+        return;
+      }
+      toast.error(userMessage(error, "save the project"));
     }
   };
 
@@ -1069,6 +1096,20 @@ function ProjectSettings() {
                             </FormItem>
                           )}
                         />
+
+                        <div className="max-w-md">
+                          <EngagementPicker
+                            id="project-settings-engagement"
+                            workspaceId={workspaceId}
+                            value={engagementValue}
+                            onChange={(next) => {
+                              setPickedEngagement(next);
+                              setEngagementError(undefined);
+                            }}
+                            error={engagementError}
+                            disabled={isPending}
+                          />
+                        </div>
 
                         <Button type="submit" disabled={isPending}>
                           {isPending ? "Saving..." : "Save Changes"}
