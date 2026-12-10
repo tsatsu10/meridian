@@ -104,6 +104,10 @@ describe.skipIf(!dbAvailable)("clients CRUD (integration)", () => {
     // developer's .env cannot make these assertions vacuous.
     process.env.DEMO_MODE = "false";
     process.env.ALLOW_DEMO_AUTH_BYPASS = "false";
+    // Importing the app boots its HTTP server. A fixed port makes two
+    // app-importing test files collide (EADDRINUSE -> process.exit), so
+    // each file takes its own.
+    process.env.API_PORT = String(20_000 + Math.floor(Math.random() * 20_000));
     app = (await import("../../index")).default as unknown as App;
 
     const db = getDatabase();
@@ -153,7 +157,8 @@ describe.skipIf(!dbAvailable)("clients CRUD (integration)", () => {
       .returning();
     if (!otherClient) throw new Error("fixture client not created");
     otherClientId = otherClient.id;
-  });
+    // Importing the whole app is slow when the full suite runs in parallel.
+  }, 120_000);
 
   afterAll(async () => {
     if (!dbAvailable || !workspaceId) return;

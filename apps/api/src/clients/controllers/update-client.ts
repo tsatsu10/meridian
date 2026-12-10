@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDatabase } from "../../database/connection";
 import { clientTable, type Client } from "../../database/schema";
 import { toClientDto, type ClientDto } from "../lib/client-dto";
+import { assertCurrencyChangeAllowed } from "../lib/currency-guard";
 import { namingDuplicate } from "../lib/duplicate-name";
 
 export type UpdateClientInput = Partial<{
@@ -18,6 +19,14 @@ async function updateClient(
   existing: Client,
   patch: UpdateClientInput,
 ): Promise<ClientDto> {
+  // Compared against the stored row, never a value the request supplied.
+  if (patch.currency !== undefined) {
+    await assertCurrencyChangeAllowed({
+      clientId: existing.id,
+      from: existing.currency,
+      to: patch.currency,
+    });
+  }
   const [row] = await namingDuplicate(patch.name ?? existing.name, () =>
     getDatabase()
       .update(clientTable)
