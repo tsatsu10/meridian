@@ -500,15 +500,16 @@ describe("ClientDetailPage", () => {
       await screen.findByRole("button", { name: /edit client/i }),
     );
     const dialog = await screen.findByRole("dialog");
-    await user.selectOptions(within(dialog).getByLabelText(/^currency/i), "JPY");
+    await user.selectOptions(
+      within(dialog).getByLabelText(/^currency/i),
+      "JPY",
+    );
     await user.click(
       within(dialog).getByRole("button", { name: /save changes/i }),
     );
 
     const currency = within(dialog).getByLabelText(/^currency/i);
-    await waitFor(() =>
-      expect(currency).toHaveAccessibleDescription(refusal),
-    );
+    await waitFor(() => expect(currency).toHaveAccessibleDescription(refusal));
     expect(currency).toBeInvalid();
     expect(within(dialog).getByLabelText(/^name/i)).toBeValid();
   });

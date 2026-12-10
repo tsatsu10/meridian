@@ -1,5 +1,5 @@
 import { and, eq, ne } from "drizzle-orm";
-import { getDatabase } from "../../database/connection";
+import type { getDatabase } from "../../database/connection";
 import { clientContactTable } from "../../database/schema";
 import { ConflictError } from "../../utils/errors";
 import { isUniqueViolation } from "./duplicate-name";

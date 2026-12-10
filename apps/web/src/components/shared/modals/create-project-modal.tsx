@@ -65,11 +65,7 @@ import { useRBACAuth } from "@/lib/permissions";
 import useWorkspaceStore from "@/store/workspace";
 import { toast } from "sonner";
 import { useRouter } from "@tanstack/react-router";
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateWorkspaceProjectSurface } from "@/lib/dashboard/invalidate-workspace-project-surface";
 import { client } from "@meridian/libs";
 import { getTemplates } from "@/fetchers/templates/get-templates";

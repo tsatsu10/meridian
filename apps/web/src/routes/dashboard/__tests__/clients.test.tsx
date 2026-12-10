@@ -134,7 +134,11 @@ describe("ClientsPage", () => {
     const button = screen.getByRole("button", { name: /new client/i });
     const icon = button.querySelector("svg");
     expect(icon).not.toBeNull();
-    expect(within(button).getByText(/new client/i).contains(icon)).toBe(false);
+    expect(
+      within(button)
+        .getByText(/new client/i)
+        .contains(icon),
+    ).toBe(false);
   });
 
   it("does not offer creation to a viewer", async () => {

@@ -179,7 +179,11 @@ describe.skipIf(!dbAvailable)("clients schema", () => {
     const db = getDatabase();
     const [client] = await db
       .insert(clientTable)
-      .values({ workspaceId, name: `Engaged Co ${Date.now()}`, currency: "GBP" })
+      .values({
+        workspaceId,
+        name: `Engaged Co ${Date.now()}`,
+        currency: "GBP",
+      })
       .returning();
     const [engagement] = await db
       .insert(engagementTable)

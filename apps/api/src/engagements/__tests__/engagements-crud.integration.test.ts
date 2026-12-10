@@ -209,7 +209,11 @@ describe.skipIf(!dbAvailable)("engagements CRUD (integration)", () => {
     });
 
     it("refuses a date that is an instant or not a real calendar day", async () => {
-      for (const startsOn of ["2026-01-15T10:00:00Z", "2026-02-30", "15/01/2026"]) {
+      for (const startsOn of [
+        "2026-01-15T10:00:00Z",
+        "2026-02-30",
+        "15/01/2026",
+      ]) {
         const res = await create("manager", {
           workspaceId,
           clientId,

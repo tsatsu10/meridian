@@ -53,15 +53,25 @@ const frontendOnlyKeys = [
   .filter((key) => !backendKeys.includes(key))
   .sort();
 
+/**
+ * An object key as Biome's formatter writes it (quoteProperties: asNeeded):
+ * bare when it is a valid identifier, quoted otherwise ("workspace-manager").
+ * Emitting it any other way makes `npm run lint` in apps/web fail after every
+ * regeneration.
+ */
+function key(name: string): string {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? name : JSON.stringify(name);
+}
+
 function literal(entries: [string, boolean][]): string {
-  return entries.map(([k, v]) => `    ${k}: ${v},`).join("\n");
+  return entries.map(([k, v]) => `    ${key(k)}: ${v},`).join("\n");
 }
 
 function block(
   pick: (role: (typeof roles)[number]) => [string, boolean][],
 ): string {
   return roles
-    .map((role) => `  ${JSON.stringify(role)}: {\n${literal(pick(role))}\n  },`)
+    .map((role) => `  ${key(role)}: {\n${literal(pick(role))}\n  },`)
     .join("\n");
 }
 

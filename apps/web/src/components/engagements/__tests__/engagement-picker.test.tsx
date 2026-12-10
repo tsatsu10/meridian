@@ -155,10 +155,9 @@ describe("EngagementPicker", () => {
         clientIsArchived: true,
       }),
     ]);
-    render(
-      <EngagementPicker workspaceId="ws-1" value="e3" onChange={noop} />,
-      { wrapper },
-    );
+    render(<EngagementPicker workspaceId="ws-1" value="e3" onChange={noop} />, {
+      wrapper,
+    });
     await screen.findByRole("option", { name: "Live work" });
     expect(
       screen.queryByRole("option", { name: /Former retainer/ }),
