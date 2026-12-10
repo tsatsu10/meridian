@@ -1,29 +1,64 @@
 import { describe, expect, it } from "vitest";
-import { roundUpSeconds, secondsToBillableHours, toMinorUnits } from "../money";
+import {
+  formatMinorUnits,
+  roundUpSeconds,
+  secondsToBillableHours,
+  toMinorUnits,
+} from "../money";
 
 describe("toMinorUnits", () => {
   it("parses a decimal string exactly", () => {
-    expect(toMinorUnits("19.99")).toBe(1999);
-    expect(toMinorUnits("100")).toBe(10000);
-    expect(toMinorUnits("0.01")).toBe(1);
+    expect(toMinorUnits("19.99", "USD")).toBe(1999);
+    expect(toMinorUnits("100", "USD")).toBe(10000);
+    expect(toMinorUnits("0.01", "GBP")).toBe(1);
+    expect(toMinorUnits("-2.5", "EUR")).toBe(-250);
   });
 
   it("does not lose a cent to float arithmetic", () => {
     // parseFloat("0.29") * 100 === 28.999999999999996, which
     // truncates to 28. Parsing the string rather than
     // multiplying is the whole point of this module.
-    expect(toMinorUnits("0.29")).toBe(29);
-    expect(toMinorUnits("8.29")).toBe(829);
-    expect(toMinorUnits("1.10")).toBe(110);
+    expect(toMinorUnits("0.29", "USD")).toBe(29);
+    expect(toMinorUnits("8.29", "USD")).toBe(829);
+    expect(toMinorUnits("1.10", "USD")).toBe(110);
   });
 
-  it("rejects more than two decimal places", () => {
-    expect(() => toMinorUnits("1.234")).toThrow(/two decimal/i);
+  it("takes the exponent from the currency: JPY has no minor unit", () => {
+    expect(toMinorUnits("5000", "JPY")).toBe(5000);
+    expect(() => toMinorUnits("5000.5", "JPY")).toThrow(/no decimal places/i);
   });
 
-  it("rejects a non-numeric string", () => {
-    expect(() => toMinorUnits("ten")).toThrow();
-    expect(() => toMinorUnits("")).toThrow();
+  it("takes the exponent from the currency: KWD has three", () => {
+    expect(toMinorUnits("1.234", "KWD")).toBe(1234);
+    expect(toMinorUnits("1.2", "KWD")).toBe(1200);
+    expect(toMinorUnits("7", "KWD")).toBe(7000);
+    expect(() => toMinorUnits("1.2345", "KWD")).toThrow(
+      /more than 3 decimal places/i,
+    );
+  });
+
+  it("rejects more decimal places than the currency has", () => {
+    expect(() => toMinorUnits("1.234", "USD")).toThrow(
+      /more than 2 decimal places/i,
+    );
+  });
+
+  it("rejects a non-numeric string and an unknown currency", () => {
+    expect(() => toMinorUnits("ten", "USD")).toThrow();
+    expect(() => toMinorUnits("", "USD")).toThrow();
+    expect(() => toMinorUnits("1", "NOPE")).toThrow();
+  });
+
+  it("refuses a value beyond the safe integer range rather than rounding it", () => {
+    expect(() => toMinorUnits("90071992547409.92", "USD")).toThrow(/large/i);
+  });
+});
+
+describe("formatMinorUnits", () => {
+  it("formats with the currency's own exponent", () => {
+    expect(formatMinorUnits(1999, "USD", "en-US")).toBe("$19.99");
+    expect(formatMinorUnits(5000, "JPY", "en-US")).toBe("¥5,000");
+    expect(formatMinorUnits(1234, "KWD", "en-US")).toMatch(/^KWD\s1\.234$/);
   });
 });
 
