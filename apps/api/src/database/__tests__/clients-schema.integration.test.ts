@@ -13,6 +13,8 @@ import { getDatabase, initializeDatabase } from "../connection";
 import {
   clientContactTable,
   clientTable,
+  engagementTable,
+  projectTable,
   userTable,
   workspaceTable,
 } from "../schema";
@@ -154,5 +156,96 @@ describe.skipIf(!dbAvailable)("clients schema", () => {
       .where(eq(workspaceTable.id, workspaceId));
 
     expect(ws.timezone).toBe("UTC");
+  });
+
+  it("allows a project with no engagement", async () => {
+    // Internal work: the agency's own website, admin, business
+    // development. Non-billable by construction. This is a permanent
+    // part of the model, not a migration artefact.
+    const db = getDatabase();
+    const [project] = await db
+      .insert(projectTable)
+      .values({
+        name: "Our own website",
+        workspaceId,
+        ownerId: userId,
+        slug: `internal-${Date.now()}`,
+      })
+      .returning();
+    expect(project.engagementId).toBeNull();
+  });
+
+  it("attaches a project to an engagement", async () => {
+    const db = getDatabase();
+    const [client] = await db
+      .insert(clientTable)
+      .values({ workspaceId, name: `Engaged Co ${Date.now()}`, currency: "GBP" })
+      .returning();
+    const [engagement] = await db
+      .insert(engagementTable)
+      .values({
+        workspaceId,
+        clientId: client.id,
+        name: "2026 Retainer",
+        type: "retainer",
+        period: "monthly",
+        budgetSeconds: 144000,
+      })
+      .returning();
+
+    const [project] = await db
+      .insert(projectTable)
+      .values({
+        name: "Retainer work",
+        workspaceId,
+        ownerId: userId,
+        slug: `eng-${Date.now()}`,
+        engagementId: engagement.id,
+      })
+      .returning();
+
+    expect(project.engagementId).toBe(engagement.id);
+  });
+
+  it("keeps the project, detached, when its engagement row is deleted", async () => {
+    // Archive or delete must never take a project with it. Archive is
+    // an UPDATE and cannot touch projects; the hard delete is the case
+    // that can, so prove ON DELETE SET NULL rather than CASCADE.
+    const db = getDatabase();
+    const [client] = await db
+      .insert(clientTable)
+      .values({ workspaceId, name: `Delete Co ${Date.now()}`, currency: "GBP" })
+      .returning();
+    const [engagement] = await db
+      .insert(engagementTable)
+      .values({
+        workspaceId,
+        clientId: client.id,
+        name: "Old",
+        type: "time_and_materials",
+        defaultBillRate: 10000,
+      })
+      .returning();
+    const [project] = await db
+      .insert(projectTable)
+      .values({
+        name: "Still here",
+        workspaceId,
+        ownerId: userId,
+        slug: `del-${Date.now()}`,
+        engagementId: engagement.id,
+      })
+      .returning();
+
+    await db
+      .delete(engagementTable)
+      .where(eq(engagementTable.id, engagement.id));
+
+    const [still] = await db
+      .select()
+      .from(projectTable)
+      .where(eq(projectTable.id, project.id));
+    expect(still).toBeDefined();
+    expect(still.engagementId).toBeNull();
   });
 });

@@ -254,6 +254,24 @@ export const projects = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     settings: jsonb("settings").default({}),
     isArchived: boolean("is_archived").default(false),
+    /**
+     * Nullable permanently, by design. A project with no engagement is
+     * INTERNAL work - the agency's own site, admin, business
+     * development - and time on it is non-billable by construction.
+     *
+     * Forcing internal work under a fake "Internal" client would
+     * corrupt every client-level report. The cost of this nullability
+     * is that a real client project can be left unattached by
+     * accident; Project 6 reports that state rather than the schema
+     * forbidding it.
+     *
+     * `set null` on delete is unreachable today (engagements are
+     * archived, never deleted) and exists so a future hard delete
+     * cannot take projects with it.
+     */
+    engagementId: text("engagement_id").references(() => engagements.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -261,6 +279,7 @@ export const projects = pgTable(
   },
   (table) => ({
     // ⚡ Performance indexes for frequently queried columns
+    engagementIdx: index("idx_projects_engagement").on(table.engagementId),
     workspaceIdIdx: index("idx_projects_workspace_id").on(table.workspaceId),
     statusIdx: index("idx_projects_status").on(table.status),
     ownerIdIdx: index("idx_projects_owner_id").on(table.ownerId),
