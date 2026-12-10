@@ -13,8 +13,9 @@ export type EngagementDto = {
   name: string;
   type: string;
   status: string;
-  startsOn: Date | null;
-  endsOn: Date | null;
+  /** Calendar dates, YYYY-MM-DD. Never an instant: no time zone moves them. */
+  startsOn: string | null;
+  endsOn: string | null;
   defaultBillRate: number | null;
   budgetAmount: number | null;
   budgetSeconds: number | null;

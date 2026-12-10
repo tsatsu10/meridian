@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ClientDto,
   ClientProjectDto,
@@ -258,6 +258,32 @@ describe("ClientDetailPage", () => {
       screen.getByText("€90.00 per hour · Not-to-exceed €5,000.00"),
     ).toBeInTheDocument();
     expect(screen.getByText(/Time and materials/)).toBeInTheDocument();
+  });
+
+  describe("contract dates west of UTC", () => {
+    const originalTz = process.env.TZ;
+    beforeEach(() => {
+      // Node re-reads TZ on assignment; New York is UTC-5 in January.
+      process.env.TZ = "America/New_York";
+    });
+    afterEach(() => {
+      process.env.TZ = originalTz;
+    });
+
+    it("shows the calendar date entered, not the day before", async () => {
+      // Guard: the pin took effect, so a UTC-midnight instant would shift.
+      expect(new Date("2026-01-15T00:00:00Z").getDate()).toBe(14);
+      serve({
+        engagements: [
+          engagement({ startsOn: "2026-01-15", endsOn: "2026-12-31" }),
+        ],
+      });
+      renderPage();
+      expect(
+        await screen.findByText("Jan 15, 2026 to Dec 31, 2026"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Jan 14, 2026/)).not.toBeInTheDocument();
+    });
   });
 
   it("offers archive, never delete", async () => {

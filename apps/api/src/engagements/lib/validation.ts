@@ -6,10 +6,21 @@ import { ENGAGEMENT_STATUSES } from "./validate-engagement";
  * type is validateEngagement's job, so its errors arrive per field instead of
  * as one zod issue. Numbers are therefore plain z.number() here.
  */
+/**
+ * A contract date is a calendar date, not an instant: exactly YYYY-MM-DD and a
+ * real day (no 30 February). It is stored and returned as that string, so no
+ * time zone can move it.
+ */
+export function isCalendarDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const parsed = new Date(`${v}T00:00:00Z`);
+  return (
+    !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === v
+  );
+}
 const date = z
   .string()
-  .refine((v) => !Number.isNaN(Date.parse(v)), "Use a valid date.")
-  .transform((v) => new Date(v));
+  .refine(isCalendarDate, "Use a date in the form YYYY-MM-DD.");
 const optionalInt = z.number().nullish();
 const optionalText = z
   .string()

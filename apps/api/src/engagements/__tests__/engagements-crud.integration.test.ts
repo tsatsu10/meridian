@@ -183,6 +183,45 @@ describe.skipIf(!dbAvailable)("engagements CRUD (integration)", () => {
       });
     });
 
+    it("stores and returns contract dates as calendar dates (YYYY-MM-DD), never instants", async () => {
+      const res = await create("manager", {
+        workspaceId,
+        clientId,
+        name: "Dated work",
+        type: "time_and_materials",
+        defaultBillRate: 12500,
+        startsOn: "2026-01-15",
+        endsOn: "2026-12-31",
+      });
+      expect(res.status).toBe(201);
+      const body = await res.json();
+      expect(body.startsOn).toBe("2026-01-15");
+      expect(body.endsOn).toBe("2026-12-31");
+      const row = await rowById(body.id);
+      expect(row?.startsOn).toBe("2026-01-15");
+
+      const patched = await call("manager", `/api/engagements/${body.id}`, {
+        method: "PATCH",
+        body: { endsOn: "2027-03-01" },
+      });
+      expect(patched.status).toBe(200);
+      expect((await patched.json()).endsOn).toBe("2027-03-01");
+    });
+
+    it("refuses a date that is an instant or not a real calendar day", async () => {
+      for (const startsOn of ["2026-01-15T10:00:00Z", "2026-02-30", "15/01/2026"]) {
+        const res = await create("manager", {
+          workspaceId,
+          clientId,
+          name: "Bad date",
+          type: "time_and_materials",
+          defaultBillRate: 100,
+          startsOn,
+        });
+        expect(res.status, startsOn).toBe(400);
+      }
+    });
+
     it("returns every field error in the envelope", async () => {
       const res = await create("manager", {
         workspaceId,

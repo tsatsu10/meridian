@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { EngagementForm } from "@/components/engagements/engagement-form";
@@ -38,8 +38,14 @@ function hoursText(seconds: number): string {
   return `${hours} ${hours === 1 ? "hour" : "hours"}`;
 }
 
-function formatDate(iso: string): string {
-  return format(new Date(iso), "MMM d, yyyy");
+/**
+ * A contract date is a calendar date ("YYYY-MM-DD"), not an instant. parseISO
+ * reads a date-only string as local midnight of that same day, so no time zone
+ * moves it; `new Date(d)` would read UTC midnight and show the day before
+ * anywhere west of UTC.
+ */
+function formatDate(date: string): string {
+  return format(parseISO(date.slice(0, 10)), "MMM d, yyyy");
 }
 
 /** The money that matters for the engagement's type, in the client's currency. */

@@ -53,7 +53,9 @@ export type EngagementDto = {
   name: string;
   type: string;
   status: string;
+  /** Calendar date, "YYYY-MM-DD". Never parse with `new Date()`. */
   startsOn: string | null;
+  /** Calendar date, "YYYY-MM-DD". */
   endsOn: string | null;
   defaultBillRate: number | null;
   budgetAmount: number | null;

@@ -24,8 +24,9 @@ const MAX_INT = 2147483647;
  */
 export type EngagementTermsInput = {
   type: string;
-  startsOn?: Date | null;
-  endsOn?: Date | null;
+  /** Calendar dates, YYYY-MM-DD; they order correctly as strings. */
+  startsOn?: string | null;
+  endsOn?: string | null;
   defaultBillRate?: number | null;
   budgetAmount?: number | null;
   budgetSeconds?: number | null;

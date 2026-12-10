@@ -196,10 +196,9 @@ export function EngagementForm({
   );
   const [name, setName] = useState(engagement?.name ?? "");
   const [status, setStatus] = useState(engagement?.status ?? "draft");
-  const [startsOn, setStartsOn] = useState(
-    engagement?.startsOn?.slice(0, 10) ?? "",
-  );
-  const [endsOn, setEndsOn] = useState(engagement?.endsOn?.slice(0, 10) ?? "");
+  // Calendar dates arrive as "YYYY-MM-DD", the date input's own format.
+  const [startsOn, setStartsOn] = useState(engagement?.startsOn ?? "");
+  const [endsOn, setEndsOn] = useState(engagement?.endsOn ?? "");
   const [rounding, setRounding] = useState(
     String(engagement?.roundingIncrementMinutes ?? 0),
   );

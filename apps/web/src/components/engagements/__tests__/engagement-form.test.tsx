@@ -287,7 +287,7 @@ describe("EngagementForm: edit", () => {
         engagement={saved({
           name: "Website",
           budgetAmount: 500000,
-          startsOn: "2026-03-01T00:00:00.000Z",
+          startsOn: "2026-03-01",
         })}
       />,
       { wrapper },

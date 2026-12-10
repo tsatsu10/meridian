@@ -171,8 +171,8 @@ describe("all types", () => {
     const errors = errorsOf({
       type: "time_and_materials",
       defaultBillRate: 100,
-      startsOn: new Date("2026-06-01"),
-      endsOn: new Date("2026-01-01"),
+      startsOn: "2026-06-01",
+      endsOn: "2026-01-01",
     });
     expect(errors[0]?.field).toBe("endsOn");
   });

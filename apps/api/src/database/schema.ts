@@ -6,6 +6,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import {
   boolean,
+  date,
   integer,
   pgTable,
   text,
@@ -484,8 +485,9 @@ export const engagements = pgTable(
     type: text("type").notNull(),
     // 'draft' | 'active' | 'paused' | 'closed'
     status: text("status").notNull().default("draft"),
-    startsOn: timestamp("starts_on", { withTimezone: true }),
-    endsOn: timestamp("ends_on", { withTimezone: true }),
+    // Calendar dates, not instants: "YYYY-MM-DD" strings (0006).
+    startsOn: date("starts_on", { mode: "string" }),
+    endsOn: date("ends_on", { mode: "string" }),
     // Integer minor units. Never a float.
     defaultBillRate: integer("default_bill_rate"),
     budgetAmount: integer("budget_amount"),
