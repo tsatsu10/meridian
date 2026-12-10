@@ -121,6 +121,13 @@ const ENDPOINTS: Endpoint[] = [
     write: true,
   },
   {
+    label: "restore client",
+    method: "POST",
+    path: (_, i) => `/api/clients/${i.clientId}/restore`,
+    body: () => ({}),
+    write: true,
+  },
+  {
     label: "add contact",
     method: "POST",
     path: (_, i) => `/api/clients/${i.clientId}/contacts`,
@@ -167,6 +174,13 @@ const ENDPOINTS: Endpoint[] = [
     label: "archive engagement",
     method: "POST",
     path: (_, i) => `/api/engagements/${i.engagementId}/archive`,
+    body: () => ({}),
+    write: true,
+  },
+  {
+    label: "restore engagement",
+    method: "POST",
+    path: (_, i) => `/api/engagements/${i.engagementId}/restore`,
     body: () => ({}),
     write: true,
   },
@@ -360,7 +374,12 @@ describe.skipIf(!dbAvailable)("clients external boundary (integration)", () => {
   describe("control: a manager succeeds with the identical requests", () => {
     for (const ep of ENDPOINTS) {
       it(`${ep.method} ${ep.label}`, async () => {
-        const ids = ep.label === "archive client" ? archiveTwin : twin;
+        // Restore client runs right after archive client, on the same row,
+        // so the control proves an actual archived -> live round trip.
+        const ids =
+          ep.label === "archive client" || ep.label === "restore client"
+            ? archiveTwin
+            : twin;
         const res = await send(tokens.manager as string, ep, ids);
         expect(res.status, await res.clone().text()).toBeLessThan(300);
       });

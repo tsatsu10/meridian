@@ -8,6 +8,7 @@ import listClients from "./controllers/list-clients";
 import listClientProjects from "./controllers/list-client-projects";
 import listContacts from "./controllers/list-contacts";
 import removeContact from "./controllers/remove-contact";
+import restoreClient from "./controllers/restore-client";
 import updateClient from "./controllers/update-client";
 import updateContact from "./controllers/update-contact";
 import {
@@ -30,7 +31,8 @@ import {
 /**
  * Clients. Reads gate on canViewClients, writes on canManageClients.
  * There is deliberately no DELETE route: clients are archived, never
- * deleted, because invoices reference them permanently.
+ * deleted, because invoices reference them permanently. Archive is undone
+ * with POST /:id/restore.
  *
  * Contacts live under /:id/contacts. Every contacts route first loads and
  * authorizes the client (GET on canViewClients, the rest on canManageClients);
@@ -93,6 +95,19 @@ const clients = new Hono<{ Variables: { userEmail: string } }>()
         CLIENT_WRITE,
       );
       return c.json(await archiveClient(client.id));
+    },
+  )
+  .post(
+    "/:id/restore",
+    zValidator("param", idParamSchema, rejectInvalid),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const client = await loadAuthorizedClient(
+        c.get("userEmail"),
+        id,
+        CLIENT_WRITE,
+      );
+      return c.json(await restoreClient(client.id));
     },
   )
   .get(

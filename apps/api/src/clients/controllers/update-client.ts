@@ -30,12 +30,15 @@ async function updateClient(
       to: patch.currency,
     });
   }
-  const [row] = await namingDuplicate(patch.name ?? existing.name, () =>
-    getDatabase()
-      .update(clientTable)
-      .set({ ...patch, updatedAt: new Date() })
-      .where(eq(clientTable.id, existing.id))
-      .returning(),
+  const [row] = await namingDuplicate(
+    existing.workspaceId,
+    patch.name ?? existing.name,
+    () =>
+      getDatabase()
+        .update(clientTable)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(eq(clientTable.id, existing.id))
+        .returning(),
   );
   if (!row) throw new Error("Client update returned no row");
   return toClientDto(row);

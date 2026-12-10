@@ -15,7 +15,7 @@ export type CreateClientInput = {
 };
 
 async function createClient(input: CreateClientInput): Promise<ClientDto> {
-  const [row] = await namingDuplicate(input.name, () =>
+  const [row] = await namingDuplicate(input.workspaceId, input.name, () =>
     getDatabase().insert(clientTable).values(input).returning(),
   );
   if (!row) throw new Error("Client insert returned no row");

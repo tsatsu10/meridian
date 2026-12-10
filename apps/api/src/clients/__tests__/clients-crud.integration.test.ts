@@ -338,6 +338,70 @@ describe.skipIf(!dbAvailable)("clients CRUD (integration)", () => {
     expect(shown.map((c: { id: string }) => c.id)).toContain(created.id);
   });
 
+  describe("restore", () => {
+    const archiveNew = async (name: string) => {
+      const created = await (
+        await create("manager", { workspaceId, name, currency: "USD" })
+      ).json();
+      const res = await call("manager", `/api/clients/${created.id}/archive`, {
+        method: "POST",
+      });
+      expect(res.status).toBe(200);
+      return created.id as string;
+    };
+
+    it("restores an archived client, which lists again", async () => {
+      const id = await archiveNew("Comes Back");
+      const res = await call("manager", `/api/clients/${id}/restore`, {
+        method: "POST",
+      });
+      expect(res.status).toBe(200);
+      expect((await res.json()).isArchived).toBe(false);
+      const listed = (await list("manager")).body;
+      expect(listed.map((c: { id: string }) => c.id)).toContain(id);
+    });
+
+    it("restoring a client that is not archived is a harmless no-op", async () => {
+      const { body } = await list("manager");
+      const acme = body.find((c: { name: string }) => c.name === "Acme Ltd");
+      const res = await call("manager", `/api/clients/${acme.id}/restore`, {
+        method: "POST",
+      });
+      expect(res.status).toBe(200);
+      expect((await res.json()).isArchived).toBe(false);
+    });
+
+    it("refuses restore by a member (403) and a non-member (404); nothing changes", async () => {
+      const id = await archiveNew("Stays Archived");
+      const member = await call("member", `/api/clients/${id}/restore`, {
+        method: "POST",
+      });
+      expect(member.status).toBe(403);
+      const outsider = await call("otherOwner", `/api/clients/${id}/restore`, {
+        method: "POST",
+      });
+      expect(outsider.status).toBe(404);
+      const [row] = await getDatabase()
+        .select()
+        .from(clientTable)
+        .where(eq(clientTable.id, id));
+      expect(row?.isArchived).toBe(true);
+    });
+
+    it("says a name taken by an ARCHIVED client can be restored instead", async () => {
+      await archiveNew("Returning Customer");
+      const res = await create("manager", {
+        workspaceId,
+        name: "returning customer",
+        currency: "USD",
+      });
+      expect(res.status).toBe(409);
+      expect((await res.json()).error.message).toBe(
+        "There is already an archived client called returning customer in this workspace. Turn on Show archived in the client list and restore it instead.",
+      );
+    });
+  });
+
   it("exposes no delete route", async () => {
     const { body } = await list("manager");
     const res = await call("manager", `/api/clients/${body[0].id}`, {

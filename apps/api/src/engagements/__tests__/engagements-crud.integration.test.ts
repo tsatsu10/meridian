@@ -270,6 +270,27 @@ describe.skipIf(!dbAvailable)("engagements CRUD (integration)", () => {
       expect(res.status).toBe(400);
     });
 
+    it("tells the user to restore an archived client, and that works", async () => {
+      const id = await insertClient(workspaceId, "Paused Co", true);
+      const body = {
+        workspaceId,
+        clientId: id,
+        name: "Back again",
+        type: "time_and_materials",
+        defaultBillRate: 10000,
+      };
+      const refused = await create("manager", body);
+      expect(refused.status).toBe(400);
+      expect((await refused.json()).error.message).toBe(
+        "That client is archived. Restore it before adding engagements.",
+      );
+      const restored = await call("manager", `/api/clients/${id}/restore`, {
+        method: "POST",
+      });
+      expect(restored.status).toBe(200);
+      expect((await create("manager", body)).status).toBe(201);
+    });
+
     it("refuses a member and a foreign workspace", async () => {
       expect((await create("member", retainer())).status).toBe(403);
       const res = await create(
@@ -404,6 +425,64 @@ describe.skipIf(!dbAvailable)("engagements CRUD (integration)", () => {
 
     it("returns 404 for an unknown id", async () => {
       expect((await call("manager", "/api/engagements/nope")).status).toBe(404);
+    });
+
+    it("restores an archived engagement; a member may not (403)", async () => {
+      const made = await (
+        await create("manager", retainer({ name: "Restorable" }))
+      ).json();
+      await call("manager", `/api/engagements/${made.id}/archive`, {
+        method: "POST",
+      });
+      const refused = await call(
+        "member",
+        `/api/engagements/${made.id}/restore`,
+        { method: "POST" },
+      );
+      expect(refused.status).toBe(403);
+      expect((await rowById(made.id))?.isArchived).toBe(true);
+
+      const res = await call("manager", `/api/engagements/${made.id}/restore`, {
+        method: "POST",
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        isArchived: false,
+        clientName: "Acme",
+      });
+      expect((await rowById(made.id))?.isArchived).toBe(false);
+    });
+
+    it("returns 404 to a non-member restoring", async () => {
+      const res = await call(
+        "manager",
+        `/api/engagements/${foreignEngagementId}/restore`,
+        { method: "POST" },
+      );
+      expect(res.status).toBe(404);
+    });
+
+    it("refuses to restore an engagement of an archived client until the client is restored", async () => {
+      const [row] = await getDatabase()
+        .insert(engagementTable)
+        .values({
+          workspaceId,
+          clientId: archivedClientId,
+          name: "Old terms",
+          type: "time_and_materials",
+          defaultBillRate: 100,
+          isArchived: true,
+        })
+        .returning();
+      if (!row) throw new Error("fixture engagement not created");
+      const res = await call("manager", `/api/engagements/${row.id}/restore`, {
+        method: "POST",
+      });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.message).toBe(
+        "That client is archived. Restore the client first.",
+      );
+      expect((await rowById(row.id))?.isArchived).toBe(true);
     });
 
     it("has no DELETE route and the row survives", async () => {

@@ -10,6 +10,7 @@ import archiveEngagement from "./controllers/archive-engagement";
 import createEngagement from "./controllers/create-engagement";
 import getEngagement from "./controllers/get-engagement";
 import listEngagements from "./controllers/list-engagements";
+import restoreEngagement from "./controllers/restore-engagement";
 import updateEngagement from "./controllers/update-engagement";
 import { loadAuthorizedEngagement } from "./lib/load-engagement";
 import {
@@ -20,7 +21,8 @@ import {
 
 /**
  * Engagements. Reads gate on canViewClients, writes on canManageClients. No
- * DELETE route: engagements are archived, never deleted.
+ * DELETE route: engagements are archived, never deleted, and restored with
+ * POST /:id/restore.
  *
  * List and create take a caller-supplied workspace (authorizeWorkspace); the
  * :id routes authorize against the loaded row's own workspace.
@@ -88,6 +90,26 @@ const engagements = new Hono<{ Variables: { userEmail: string } }>()
         CLIENT_WRITE,
       );
       return c.json(await archiveEngagement(engagement.id, clientName));
+    },
+  )
+  .post(
+    "/:id/restore",
+    zValidator("param", idParamSchema, rejectInvalid),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { engagement, clientName } = await loadAuthorizedEngagement(
+        c.get("userEmail"),
+        id,
+        CLIENT_WRITE,
+      );
+      return c.json(
+        await restoreEngagement(
+          engagement.id,
+          engagement.workspaceId,
+          engagement.clientId,
+          clientName,
+        ),
+      );
     },
   );
 
