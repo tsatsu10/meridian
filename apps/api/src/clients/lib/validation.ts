@@ -12,6 +12,9 @@ export const currencySchema = z
   .regex(/^[A-Z]{3}$/, "Use a three-letter currency code such as GBP.")
   .refine((code) => CURRENCIES.has(code), "That is not a known currency code.");
 
+/** Shown under the field, so it is a sentence a person can act on. */
+const EMAIL_MESSAGE = "Enter an email address such as accounts@example.com.";
+
 const optionalText = z
   .string()
   .trim()
@@ -20,13 +23,17 @@ const optionalText = z
   .transform((v) => (v ? v : null));
 
 export const clientFields = {
-  name: z.string().trim().min(1, "Give the client a name.").max(200),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Give the client a name.")
+    .max(200, "Keep the name to 200 characters or fewer."),
   legalName: optionalText,
   billingEmail: z
     .string()
     .trim()
-    .email()
-    .max(320)
+    .email(EMAIL_MESSAGE)
+    .max(320, EMAIL_MESSAGE)
     .nullish()
     .transform((v) => v ?? null),
   billingAddress: optionalText,
@@ -57,24 +64,38 @@ export const listQuerySchema = z.object({
 
 /**
  * zValidator hook: failures use the API's error envelope
- * ({ error: { message, code, ... } }) instead of the raw zod result.
+ * ({ error: { message, code, errors, ... } }) instead of the raw zod result.
+ * Every issue tied to a field becomes `{ field, message }` in `errors`, the
+ * same contract as the engagement validator, so forms can show it under the
+ * field. The sentence is the first issue's message.
  */
 export function rejectInvalid(
   result: { success: boolean; error?: z.ZodError },
   _c: unknown,
 ): void {
   if (!result.success) {
-    const first = result.error?.issues[0];
-    const where = first?.path.join(".");
+    const issues = result.error?.issues ?? [];
+    const errors = issues
+      .filter((issue) => issue.path.length > 0)
+      .map((issue) => ({
+        field: String(issue.path[0]),
+        message: issue.message,
+      }));
     throw new ValidationError(
-      first ? `${where ? `${where}: ` : ""}${first.message}` : "Invalid input.",
+      issues[0]?.message ?? "Invalid input.",
+      undefined,
+      errors,
     );
   }
 }
 
 const contactFields = {
-  name: z.string().trim().min(1, "Give the contact a name.").max(200),
-  email: z.string().trim().email().max(320),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Give the contact a name.")
+    .max(200, "Keep the name to 200 characters or fewer."),
+  email: z.string().trim().email(EMAIL_MESSAGE).max(320, EMAIL_MESSAGE),
   roleTitle: optionalText,
   phone: optionalText,
   isPrimary: z.boolean(),

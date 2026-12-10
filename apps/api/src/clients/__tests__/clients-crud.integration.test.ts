@@ -254,6 +254,24 @@ describe.skipIf(!dbAvailable)("clients CRUD (integration)", () => {
     expect(res.status).toBe(400);
   });
 
+  it("returns shape errors per field, in the same envelope as the engagement validator", async () => {
+    const res = await create("manager", {
+      workspaceId,
+      name: "Bad email Co",
+      currency: "GBP",
+      billingEmail: "accounts at example",
+    });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error.code).toBe("VAL_001");
+    expect(body.error.errors).toEqual([
+      {
+        field: "billingEmail",
+        message: "Enter an email address such as accounts@example.com.",
+      },
+    ]);
+  });
+
   it("requires workspaceId to list", async () => {
     const res = await call("manager", "/api/clients");
     expect(res.status).toBe(400);
