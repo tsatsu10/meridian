@@ -158,3 +158,43 @@ describe("role matrix coherence", () => {
     expect(orphans, `no role holds: ${orphans.join(", ")}`).toEqual([]);
   });
 });
+
+describe("client permissions", () => {
+  it("lets managers, PMs and department heads manage clients", () => {
+    for (const role of [
+      "workspace-manager",
+      "project-manager",
+      "department-head",
+    ] as const) {
+      expect(ROLE_PERMISSIONS[role].canManageClients).toBe(true);
+      expect(ROLE_PERMISSIONS[role].canViewClients).toBe(true);
+    }
+  });
+
+  it("lets a member and a team-lead view but not manage", () => {
+    for (const role of ["member", "team-lead"] as const) {
+      expect(ROLE_PERMISSIONS[role].canViewClients).toBe(true);
+      expect(ROLE_PERMISSIONS[role].canManageClients).toBeFalsy();
+    }
+  });
+
+  /**
+   * The clients list is the roster of every other company you work
+   * for. An external party must never see it - not hidden in the UI,
+   * refused by the server. Viewer roles are read-only on projects and
+   * tasks, not on the commercial side.
+   */
+  it("hides clients from every external and viewer role", () => {
+    for (const role of [
+      "client",
+      "contractor",
+      "guest",
+      "stakeholder",
+      "workspace-viewer",
+      "project-viewer",
+    ] as const) {
+      expect(ROLE_PERMISSIONS[role]?.canViewClients).toBeFalsy();
+      expect(ROLE_PERMISSIONS[role]?.canManageClients).toBeFalsy();
+    }
+  });
+});

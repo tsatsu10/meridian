@@ -59,6 +59,8 @@ const BASE_PERMISSIONS: Omit<AllPermissions, "role"> = {
   canManageRoles: false,
   canAssignDepartmentHeads: false,
   canViewAllUsers: false,
+  canViewClients: false,
+  canManageClients: false,
   canViewWorkspaceAnalytics: false,
   canExportWorkspaceData: false,
   canCreateWorkspaceReports: false,

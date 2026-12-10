@@ -25,7 +25,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
   UserRole,
   Record<string, boolean>
 > = {
-  guest: {
+  "guest": {
     canAccessAdvancedAnalytics: false,
     canAccessAuditLogs: false,
     canAccessBetaFeatures: false,
@@ -99,6 +99,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: false,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -160,6 +161,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: false,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -184,7 +186,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewWorkspace: false,
     canViewWorkspaceAnalytics: false,
   },
-  stakeholder: {
+  "stakeholder": {
     canAccessAdvancedAnalytics: false,
     canAccessAuditLogs: false,
     canAccessBetaFeatures: false,
@@ -258,6 +260,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: false,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -319,6 +322,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: false,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -343,7 +347,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewWorkspace: false,
     canViewWorkspaceAnalytics: false,
   },
-  contractor: {
+  "contractor": {
     canAccessAdvancedAnalytics: false,
     canAccessAuditLogs: false,
     canAccessBetaFeatures: false,
@@ -417,6 +421,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: false,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -478,6 +483,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: false,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -502,7 +508,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewWorkspace: false,
     canViewWorkspaceAnalytics: false,
   },
-  client: {
+  "client": {
     canAccessAdvancedAnalytics: false,
     canAccessAuditLogs: false,
     canAccessBetaFeatures: false,
@@ -576,6 +582,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: false,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -637,6 +644,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: false,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -661,7 +669,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewWorkspace: false,
     canViewWorkspaceAnalytics: false,
   },
-  member: {
+  "member": {
     canAccessAdvancedAnalytics: false,
     canAccessAuditLogs: false,
     canAccessBetaFeatures: false,
@@ -735,6 +743,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: false,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -796,6 +805,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: true,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -894,6 +904,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: false,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -955,6 +966,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: true,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -1053,6 +1065,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: false,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -1114,6 +1127,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: false,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -1212,6 +1226,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: true,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -1273,6 +1288,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: true,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -1371,6 +1387,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: false,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -1432,6 +1449,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: false,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -1530,6 +1548,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: false,
     canManageAvailability: false,
     canManageBackups: false,
+    canManageClients: true,
     canManageCompliance: false,
     canManageDataGovernance: false,
     canManageDataRetention: false,
@@ -1591,6 +1610,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: false,
     canViewBudgetAnalytics: false,
     canViewCalendar: false,
+    canViewClients: true,
     canViewIndividualPerformance: false,
     canViewPersonalAnalytics: false,
     canViewProductivityMetrics: false,
@@ -1689,6 +1709,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canManageAPIAccess: true,
     canManageAvailability: true,
     canManageBackups: true,
+    canManageClients: true,
     canManageCompliance: true,
     canManageDataGovernance: true,
     canManageDataRetention: true,
@@ -1750,6 +1771,7 @@ export const BACKEND_ROLE_PERMISSIONS: Record<
     canViewAuditLogs: true,
     canViewBudgetAnalytics: true,
     canViewCalendar: true,
+    canViewClients: true,
     canViewIndividualPerformance: true,
     canViewPersonalAnalytics: true,
     canViewProductivityMetrics: true,
@@ -1780,7 +1802,7 @@ export const FRONTEND_ONLY_ROLE_PERMISSIONS: Record<
   UserRole,
   Record<string, boolean>
 > = {
-  guest: {
+  "guest": {
     canAccessProjectChat: false,
     canArchiveChannels: false,
     canCreateChannels: false,
@@ -1805,7 +1827,7 @@ export const FRONTEND_ONLY_ROLE_PERMISSIONS: Record<
     canStartVideoCall: false,
     canViewBillingHistory: false,
   },
-  stakeholder: {
+  "stakeholder": {
     canAccessProjectChat: false,
     canArchiveChannels: false,
     canCreateChannels: false,
@@ -1830,7 +1852,7 @@ export const FRONTEND_ONLY_ROLE_PERMISSIONS: Record<
     canStartVideoCall: false,
     canViewBillingHistory: false,
   },
-  contractor: {
+  "contractor": {
     canAccessProjectChat: false,
     canArchiveChannels: false,
     canCreateChannels: false,
@@ -1855,7 +1877,7 @@ export const FRONTEND_ONLY_ROLE_PERMISSIONS: Record<
     canStartVideoCall: false,
     canViewBillingHistory: false,
   },
-  client: {
+  "client": {
     canAccessProjectChat: false,
     canArchiveChannels: false,
     canCreateChannels: false,
@@ -1880,7 +1902,7 @@ export const FRONTEND_ONLY_ROLE_PERMISSIONS: Record<
     canStartVideoCall: false,
     canViewBillingHistory: false,
   },
-  member: {
+  "member": {
     canAccessProjectChat: false,
     canArchiveChannels: false,
     canCreateChannels: false,

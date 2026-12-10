@@ -58,6 +58,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canCreateFeedback: true,
   },
   member: {
+    canViewClients: true,
     // Verified live: without this, GET /api/workspaces/:id returns 403 to a
     // member of that very workspace — they could not load the workspace they
     // belong to. Every role that can see projects needs it, because projects
@@ -71,6 +72,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canViewProjectMilestones: true,
   },
   "team-lead": {
+    canViewClients: true,
     canViewWorkspace: true,
     canViewProjects: true,
     // Verified live: without this, GET /api/task/:id returned 403 to a role
@@ -99,6 +101,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canViewProjectMilestones: true,
   },
   "project-manager": {
+    canViewClients: true,
+    canManageClients: true,
     canViewWorkspace: true,
     canViewProjects: true,
     canViewTasks: true,
@@ -132,6 +136,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canViewProjectMilestones: true,
   },
   "department-head": {
+    canViewClients: true,
+    canManageClients: true,
     canViewWorkspace: true,
     canManageDepartment: true,
     canViewProjects: true,
@@ -159,6 +165,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Record<string, boolean>> = {
     canManageProjectMilestones: true,
   },
   "workspace-manager": {
+    canViewClients: true,
+    canManageClients: true,
     // 🏆 === WORKSPACE OWNER POWERS === 🏆
     // This role has ALL permissions - equivalent to workspace owner
     // Can perform any action within the workspace without restrictions

@@ -71,6 +71,8 @@ export interface WorkspacePermissions {
   canManageRoles: boolean;
   canAssignDepartmentHeads: boolean;
   canViewAllUsers: boolean;
+  canViewClients: boolean;
+  canManageClients: boolean;
 
   // Workspace Analytics & Reporting
   canViewWorkspaceAnalytics: boolean;
