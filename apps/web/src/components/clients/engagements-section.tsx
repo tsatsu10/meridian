@@ -2,6 +2,7 @@ import { format, parseISO } from "date-fns";
 import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { EngagementForm } from "@/components/engagements/engagement-form";
+import { EngagementRates } from "@/components/rate-cards/engagement-rates";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -96,6 +97,7 @@ export function EngagementsSection({
   const toggleId = useId();
   const [includeArchived, setIncludeArchived] = useState(false);
   const [editing, setEditing] = useState<EngagementDto | "new" | null>(null);
+  const [ratesFor, setRatesFor] = useState<EngagementDto | null>(null);
   const [archiving, setArchiving] = useState<EngagementDto | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const archiveEngagement = useArchiveEngagement();
@@ -220,6 +222,14 @@ export function EngagementsSection({
                     </p>
                   )}
                 </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRatesFor(engagement)}
+                  aria-label={`Rates for ${engagement.name}`}
+                >
+                  Rates
+                </Button>
                 {canManageClients && engagement.isArchived && (
                   <Button
                     variant="outline"
@@ -266,6 +276,24 @@ export function EngagementsSection({
         </p>
       )}
 
+      {ratesFor && (
+        <Dialog open onOpenChange={(open) => !open && setRatesFor(null)}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{`Rates for ${ratesFor.name}`}</DialogTitle>
+              <DialogDescription>
+                Amounts are in {currency}, this client's currency.
+              </DialogDescription>
+            </DialogHeader>
+            <EngagementRates
+              workspaceId={workspaceId}
+              engagement={ratesFor}
+              currency={currency}
+              canManageClients={canManageClients}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
       {canManageClients && editing && (
         <Dialog open onOpenChange={(open) => !open && setEditing(null)}>
           <DialogContent className="max-h-[90vh] overflow-y-auto">

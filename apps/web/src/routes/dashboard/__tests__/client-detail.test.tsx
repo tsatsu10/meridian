@@ -324,8 +324,15 @@ describe("ClientDetailPage", () => {
     renderPage(["canViewClients"]);
     await screen.findByText("Ada Lovelace");
     await screen.findByText("Support retainer");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    // The only interactive controls left are the read-only archived toggle and links.
+    // "Rates for ..." only opens a read-only view of the rates, so it is the
+    // one button a view-only user keeps; nothing else may be a button.
+    const buttons = screen.queryAllByRole("button");
+    expect(
+      buttons.filter(
+        (b) => !/^rates for /i.test(b.getAttribute("aria-label") ?? ""),
+      ),
+    ).toEqual([]);
+    // The other interactive controls left are the read-only archived toggle and links.
   });
 
   it("archives the client only after confirming", async () => {
