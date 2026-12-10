@@ -226,8 +226,12 @@ export function ContactList({
           Contacts
         </h2>
         {canManageClients && (
-          <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setEditing("new")}
+            leftIcon={<Plus aria-hidden="true" />}
+          >
             Add contact
           </Button>
         )}

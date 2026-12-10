@@ -82,8 +82,10 @@ export function ClientsPage() {
               <Label htmlFor={toggleId}>Show archived</Label>
             </div>
             {canManageClients && (
-              <Button onClick={() => setCreating(true)}>
-                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+              <Button
+                onClick={() => setCreating(true)}
+                leftIcon={<Plus aria-hidden="true" />}
+              >
                 New client
               </Button>
             )}

@@ -459,6 +459,21 @@ describe("ClientDetailPage", () => {
     );
   });
 
+  it("puts the + icon beside the label on section buttons, not above it", async () => {
+    // Button wraps children in a flex-1 span, and preflight makes svg a
+    // block: an icon passed as a child stacks above the text. leftIcon
+    // renders it as its own flex item, inline with the label.
+    serve();
+    renderPage(MANAGE);
+    for (const name of [/add contact/i, /new engagement/i]) {
+      const button = await screen.findByRole("button", { name });
+      const icon = button.querySelector("svg");
+      expect(icon, String(name)).not.toBeNull();
+      const label = within(button).getByText(name);
+      expect(label.contains(icon), String(name)).toBe(false);
+    }
+  });
+
   it("opens the edit form for the client", async () => {
     serve();
     const user = userEvent.setup();
