@@ -91,11 +91,7 @@ describe.skipIf(!dbAvailable)("clients CRUD (integration)", () => {
     );
     await assignRole(userIds.manager, "workspace-manager", workspaceId);
     await assignRole(userIds.member, "member", workspaceId);
-    await assignRole(
-      userIds.otherOwner,
-      "workspace-manager",
-      otherWorkspaceId,
-    );
+    await assignRole(userIds.otherOwner, "workspace-manager", otherWorkspaceId);
 
     const db = getDatabase();
     const [otherClient] = await db

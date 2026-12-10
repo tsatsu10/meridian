@@ -1,10 +1,14 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import addContact from "./controllers/add-contact";
 import archiveClient from "./controllers/archive-client";
 import createClient from "./controllers/create-client";
 import getClient from "./controllers/get-client";
 import listClients from "./controllers/list-clients";
+import listContacts from "./controllers/list-contacts";
+import removeContact from "./controllers/remove-contact";
 import updateClient from "./controllers/update-client";
+import updateContact from "./controllers/update-contact";
 import {
   authorizeWorkspace,
   CLIENT_READ,
@@ -12,17 +16,24 @@ import {
   loadAuthorizedClient,
 } from "./lib/authorize";
 import {
+  addContactSchema,
+  contactParamSchema,
   createClientSchema,
   idParamSchema,
   listQuerySchema,
   rejectInvalid,
   updateClientSchema,
+  updateContactSchema,
 } from "./lib/validation";
 
 /**
  * Clients. Reads gate on canViewClients, writes on canManageClients.
  * There is deliberately no DELETE route: clients are archived, never
  * deleted, because invoices reference them permanently.
+ *
+ * Contacts live under /:id/contacts. Every contacts route first loads and
+ * authorizes the client (GET on canViewClients, the rest on canManageClients);
+ * contacts may be deleted, clients may not.
  *
  * Routes carrying :id load the row and authorize against ITS workspace
  * (loadAuthorizedClient); routes taking a workspaceId from the caller
@@ -81,6 +92,63 @@ const clients = new Hono<{ Variables: { userEmail: string } }>()
         CLIENT_WRITE,
       );
       return c.json(await archiveClient(client.id));
+    },
+  )
+  .get(
+    "/:id/contacts",
+    zValidator("param", idParamSchema, rejectInvalid),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const client = await loadAuthorizedClient(
+        c.get("userEmail"),
+        id,
+        CLIENT_READ,
+      );
+      return c.json(await listContacts(client.id));
+    },
+  )
+  .post(
+    "/:id/contacts",
+    zValidator("param", idParamSchema, rejectInvalid),
+    zValidator("json", addContactSchema, rejectInvalid),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const client = await loadAuthorizedClient(
+        c.get("userEmail"),
+        id,
+        CLIENT_WRITE,
+      );
+      return c.json(await addContact(client.id, c.req.valid("json")), 201);
+    },
+  )
+  .patch(
+    "/:id/contacts/:contactId",
+    zValidator("param", contactParamSchema, rejectInvalid),
+    zValidator("json", updateContactSchema, rejectInvalid),
+    async (c) => {
+      const { id, contactId } = c.req.valid("param");
+      const client = await loadAuthorizedClient(
+        c.get("userEmail"),
+        id,
+        CLIENT_WRITE,
+      );
+      return c.json(
+        await updateContact(client.id, contactId, c.req.valid("json")),
+      );
+    },
+  )
+  .delete(
+    "/:id/contacts/:contactId",
+    zValidator("param", contactParamSchema, rejectInvalid),
+    async (c) => {
+      const { id, contactId } = c.req.valid("param");
+      const client = await loadAuthorizedClient(
+        c.get("userEmail"),
+        id,
+        CLIENT_WRITE,
+      );
+      await removeContact(client.id, contactId);
+      return c.json({ success: true });
     },
   );
 

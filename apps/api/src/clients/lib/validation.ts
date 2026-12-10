@@ -71,3 +71,31 @@ export function rejectInvalid(
     );
   }
 }
+
+const contactFields = {
+  name: z.string().trim().min(1, "Give the contact a name.").max(200),
+  email: z.string().trim().email().max(320),
+  roleTitle: optionalText,
+  phone: optionalText,
+  isPrimary: z.boolean(),
+};
+
+// userId is deliberately not accepted: it is filled by Project 9, never by a
+// caller. Unknown keys are stripped by z.object.
+export const addContactSchema = z.object({
+  ...contactFields,
+  isPrimary: contactFields.isPrimary.optional().default(false),
+});
+
+export const updateContactSchema = z
+  .object(contactFields)
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to update.");
+
+export const contactParamSchema = z.object({
+  id: z.string().min(1),
+  contactId: z.string().min(1),
+});
+
+export type AddContactInput = z.infer<typeof addContactSchema>;
+export type UpdateContactInput = z.infer<typeof updateContactSchema>;

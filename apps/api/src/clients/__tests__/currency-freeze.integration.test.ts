@@ -15,11 +15,7 @@ import {
   vi,
 } from "vitest";
 import { getDatabase } from "../../database/connection";
-import {
-  clientTable,
-  userTable,
-  workspaceTable,
-} from "../../database/schema";
+import { clientTable, userTable, workspaceTable } from "../../database/schema";
 import { ConflictError } from "../../utils/errors";
 import {
   assignRole,
