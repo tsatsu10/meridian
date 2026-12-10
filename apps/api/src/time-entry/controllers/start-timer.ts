@@ -1,18 +1,8 @@
-import { eq } from "drizzle-orm";
 import { isUniqueViolation } from "../../clients/lib/duplicate-name";
 import { getDatabase } from "../../database/connection";
-import {
-  projectTable,
-  taskTable,
-  timeEntryTable,
-  userTable,
-} from "../../database/schema";
-import {
-  ConflictError,
-  NotFoundError,
-  ValidationError,
-} from "../../utils/errors";
-import { authorizeProject, TRACK_TIME } from "../lib/access";
+import { timeEntryTable } from "../../database/schema";
+import { ConflictError } from "../../utils/errors";
+import { loadEntryContext } from "../lib/entry-context";
 import { resolveRate } from "../lib/resolve-rate";
 import { stopRunningEntry, type TimeEntry } from "../lib/stop-running";
 
@@ -42,46 +32,9 @@ async function startTimer(
   const now = options.now ?? new Date();
   const db = getDatabase();
 
-  const [user] = await db
-    .select({ email: userTable.email })
-    .from(userTable)
-    .where(eq(userTable.id, input.userId))
-    .limit(1);
-  if (!user) throw new NotFoundError("User");
-
   // Authorization and pricing read the same governing assignment, so the
   // role that allowed this timer is the role it is priced under.
-  const grant = await authorizeProject(
-    user.email,
-    input.projectId,
-    "Project",
-    TRACK_TIME,
-  );
-
-  const [project] = await db
-    .select({
-      id: projectTable.id,
-      workspaceId: projectTable.workspaceId,
-      engagementId: projectTable.engagementId,
-    })
-    .from(projectTable)
-    .where(eq(projectTable.id, input.projectId))
-    .limit(1);
-  if (!project) throw new NotFoundError("Project");
-
-  if (input.taskId) {
-    const [task] = await db
-      .select({ projectId: taskTable.projectId })
-      .from(taskTable)
-      .where(eq(taskTable.id, input.taskId))
-      .limit(1);
-    if (task?.projectId !== project.id) {
-      const message = "That task is not in this project.";
-      throw new ValidationError(message, undefined, [
-        { field: "taskId", message },
-      ]);
-    }
-  }
+  const { project, role } = await loadEntryContext(input);
 
   try {
     return await db.transaction(async (tx) => {
@@ -92,7 +45,7 @@ async function startTimer(
           workspaceId: project.workspaceId,
           engagementId: project.engagementId,
           userId: input.userId,
-          role: grant.role,
+          role,
           at: now,
         },
         tx,

@@ -6,9 +6,12 @@ import { idParamSchema, rejectInvalid } from "../clients/lib/validation";
 import { getDatabase } from "../database/connection";
 import { taskTable, userTable } from "../database/schema";
 import { NotFoundError, UnauthorizedError } from "../utils/errors";
+import confirmEntry from "./controllers/confirm-entry";
 import getRunningTimer from "./controllers/get-running-timer";
 import getTimeEntriesByTaskId from "./controllers/get-time-entries";
 import getTimeEntry from "./controllers/get-time-entry";
+import listTimeEntries from "./controllers/list-time-entries";
+import logTime from "./controllers/log-time";
 import startTimer from "./controllers/start-timer";
 import stopTimer from "./controllers/stop-timer";
 import { authorizeProject, presentEntry } from "./lib/access";
@@ -21,6 +24,21 @@ const startTimerSchema = z.object({
   projectId: z.string().min(1),
   taskId: z.string().min(1).optional(),
   description: z.string().trim().max(2000).optional(),
+});
+
+/** Controllers re-validate; this gives the client a field-level 400 first. */
+const logTimeSchema = z.object({
+  projectId: z.string().min(1),
+  taskId: z.string().min(1).optional(),
+  durationSeconds: z.number(),
+  on: z.string().min(1),
+  description: z.string().trim().max(2000).optional(),
+  isBillable: z.boolean().optional(),
+});
+
+const listSchema = z.object({
+  from: z.string().min(1, "from is required."),
+  to: z.string().min(1, "to is required."),
 });
 
 async function callerId(userEmail: string | undefined): Promise<string> {
@@ -66,6 +84,12 @@ const timeEntry = new Hono<{
     const entry = await stopTimer({ userId: await callerId(email) });
     return c.json(await presentEntry(email, entry));
   })
+  .post("/log", zValidator("json", logTimeSchema, rejectInvalid), async (c) => {
+    const email = c.get("userEmail");
+    const userId = await callerId(email);
+    const entry = await logTime({ userId, ...c.req.valid("json") });
+    return c.json(await presentEntry(email, entry), 201);
+  })
   .get("/running", async (c) => {
     const email = c.get("userEmail");
     const running = await getRunningTimer(await callerId(email));
@@ -74,6 +98,24 @@ const timeEntry = new Hono<{
       ...(await presentEntry(email, running.entry)),
       project: running.project,
     });
+  })
+  .get("/", zValidator("query", listSchema, rejectInvalid), async (c) => {
+    const email = c.get("userEmail");
+    const { from, to } = c.req.valid("query");
+    const rows = await listTimeEntries({
+      userId: await callerId(email),
+      userEmail: email,
+      from: new Date(from),
+      to: new Date(to),
+    });
+    return c.json(
+      await Promise.all(
+        rows.map(async ({ entry, project }) => ({
+          ...(await presentEntry(email, entry)),
+          project,
+        })),
+      ),
+    );
   })
   .get(
     "/task/:taskId",
@@ -89,6 +131,18 @@ const timeEntry = new Hono<{
       await authorizeProject(c.get("userEmail"), task.projectId, "Task");
       // This projection carries no costRate, so R6 holds by construction.
       return c.json(await getTimeEntriesByTaskId(taskId));
+    },
+  )
+  .post(
+    "/:id/confirm",
+    zValidator("param", idParamSchema, rejectInvalid),
+    async (c) => {
+      const email = c.get("userEmail");
+      const entry = await confirmEntry({
+        entryId: c.req.valid("param").id,
+        userEmail: email,
+      });
+      return c.json(await presentEntry(email, entry));
     },
   )
   .get("/:id", zValidator("param", idParamSchema, rejectInvalid), async (c) => {
