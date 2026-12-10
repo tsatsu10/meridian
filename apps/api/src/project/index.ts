@@ -190,6 +190,7 @@ const project = new Hono<{
         description: z.string().max(500).optional(),
         icon: z.string().optional().default("Layout"),
         slug: z.string().min(1).max(10),
+        engagementId: z.string().min(1).nullable().optional(),
         // @epic-1.1-subtasks @persona-sarah: Enhanced project metadata
         status: projectStatusSchema.optional().default("planning"),
         category: projectCategorySchema.optional().default("development"),
@@ -233,7 +234,11 @@ const project = new Hono<{
         );
       }
 
-      const project = await createProject(projectData, userId);
+      const project = await createProject(
+        projectData,
+        userId,
+        c.get("userEmail"),
+      );
 
       return c.json(project);
     },
@@ -273,6 +278,7 @@ const project = new Hono<{
         description: z.string().max(500).optional(),
         icon: z.string(),
         slug: z.string().min(1).max(10),
+        engagementId: z.string().min(1).nullable().optional(),
         // Enhanced fields
         status: projectStatusSchema.optional(),
         category: projectCategorySchema.optional(),
@@ -310,7 +316,12 @@ const project = new Hono<{
         }
       }
 
-      const project = await updateProject(projectId, projectData, userId);
+      const project = await updateProject(
+        projectId,
+        projectData,
+        userId,
+        c.get("userEmail"),
+      );
 
       return c.json(project);
     },

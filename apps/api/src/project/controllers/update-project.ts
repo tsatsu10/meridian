@@ -13,12 +13,15 @@ import {
   addBreadcrumb,
 } from "../../services/monitoring/sentry";
 import logger from "../../utils/logger";
+import { assertEngagementAttachable } from "../../engagements/lib/assert-attachable";
 
 interface UpdateProjectData {
   name?: string;
   description?: string;
   icon?: string;
   slug?: string;
+  /** undefined = unchanged, null = internal. */
+  engagementId?: string | null;
   // Enhanced metadata
   status?: string;
   category?: string;
@@ -48,6 +51,7 @@ async function updateProject(
   id: string,
   data: UpdateProjectData,
   updaterId?: string,
+  userEmail?: string,
 ) {
   try {
     const db = getDatabase();
@@ -96,6 +100,15 @@ async function updateProject(
         });
       }
       updateFields.slug = sanitizedSlug;
+    }
+
+    if (data.engagementId !== undefined) {
+      await assertEngagementAttachable(
+        userEmail,
+        existingProject.workspaceId,
+        data.engagementId,
+      );
+      updateFields.engagementId = data.engagementId;
     }
 
     // Basic fields that exist in schema

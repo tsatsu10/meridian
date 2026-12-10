@@ -17,6 +17,7 @@ import {
 } from "../../services/monitoring/sentry";
 import logger from "../../utils/logger";
 import { HTTPException } from "hono/http-exception";
+import { assertEngagementAttachable } from "../../engagements/lib/assert-attachable";
 
 interface CreateProjectData {
   workspaceId: string;
@@ -24,6 +25,8 @@ interface CreateProjectData {
   description?: string;
   icon?: string;
   slug: string;
+  /** null or omitted = internal work. */
+  engagementId?: string | null;
   // Enhanced metadata
   status?: string;
   category?: string;
@@ -49,7 +52,11 @@ interface CreateProjectData {
   slackNotifications?: boolean;
 }
 
-async function createProject(data: CreateProjectData, ownerId: string) {
+async function createProject(
+  data: CreateProjectData,
+  ownerId: string,
+  userEmail?: string,
+) {
   try {
     const db = getDatabase();
     const {
@@ -58,6 +65,7 @@ async function createProject(data: CreateProjectData, ownerId: string) {
       description,
       icon = "Layout",
       slug,
+      engagementId = null,
       status = "planning",
       category = "development",
       priority = "medium",
@@ -100,6 +108,8 @@ async function createProject(data: CreateProjectData, ownerId: string) {
       });
     }
 
+    await assertEngagementAttachable(userEmail, workspaceId, engagementId);
+
     // Map to actual schema fields
     const [newProject] = await db
       .insert(projectTable)
@@ -110,6 +120,7 @@ async function createProject(data: CreateProjectData, ownerId: string) {
         description: sanitizedDescription,
         icon,
         slug: sanitizedSlug,
+        engagementId,
         status, // Maps to schema status
         // request-boundary narrowing onto the enum column
         priority: priority as "low" | "medium" | "high" | "urgent", // Maps to schema priority

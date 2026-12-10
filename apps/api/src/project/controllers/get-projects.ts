@@ -172,6 +172,7 @@ async function getProjects(workspaceId: string, options?: GetProjectsOptions) {
       name: projectTable.name,
       description: projectTable.description,
       workspaceId: projectTable.workspaceId,
+      engagementId: projectTable.engagementId,
       ownerId: projectTable.ownerId,
       icon: projectTable.icon,
       slug: projectTable.slug,

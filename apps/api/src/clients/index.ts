@@ -5,6 +5,7 @@ import archiveClient from "./controllers/archive-client";
 import createClient from "./controllers/create-client";
 import getClient from "./controllers/get-client";
 import listClients from "./controllers/list-clients";
+import listClientProjects from "./controllers/list-client-projects";
 import listContacts from "./controllers/list-contacts";
 import removeContact from "./controllers/remove-contact";
 import updateClient from "./controllers/update-client";
@@ -92,6 +93,19 @@ const clients = new Hono<{ Variables: { userEmail: string } }>()
         CLIENT_WRITE,
       );
       return c.json(await archiveClient(client.id));
+    },
+  )
+  .get(
+    "/:id/projects",
+    zValidator("param", idParamSchema, rejectInvalid),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const client = await loadAuthorizedClient(
+        c.get("userEmail"),
+        id,
+        CLIENT_READ,
+      );
+      return c.json(await listClientProjects(client));
     },
   )
   .get(
