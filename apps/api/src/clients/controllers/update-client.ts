@@ -19,7 +19,10 @@ async function updateClient(
   existing: Client,
   patch: UpdateClientInput,
 ): Promise<ClientDto> {
-  // Compared against the stored row, never a value the request supplied.
+  // Compared against the stored row, never a value the request supplied. The
+  // guard refuses a change once the client is invoiced (Project 3 seam) or
+  // while any engagement, archived included, carries an amount in the
+  // current currency.
   if (patch.currency !== undefined) {
     await assertCurrencyChangeAllowed({
       clientId: existing.id,

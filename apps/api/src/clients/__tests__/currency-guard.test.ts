@@ -4,10 +4,32 @@ import { assertCurrencyChangeAllowed } from "../lib/currency-guard";
 const clientId = "client-1";
 
 describe("assertCurrencyChangeAllowed", () => {
+  // The engagement lookup is injected as "none" so these stay unit tests; the
+  // real query is proven in currency-freeze.integration.test.ts.
+  const noAmounts = { countEngagementsWithAmounts: async () => 0 };
+
   it("allows a currency change before any invoice exists", async () => {
     await expect(
-      assertCurrencyChangeAllowed({ clientId, from: "USD", to: "GBP" }),
+      assertCurrencyChangeAllowed(
+        { clientId, from: "USD", to: "GBP" },
+        noAmounts,
+      ),
     ).resolves.toBeUndefined();
+  });
+
+  it("refuses a change while any engagement carries an amount, naming the current currency", async () => {
+    const countEngagementsWithAmounts = vi.fn(async () => 2);
+    await expect(
+      assertCurrencyChangeAllowed(
+        { clientId, from: "EUR", to: "JPY" },
+        { countEngagementsWithAmounts },
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      message:
+        "This client's engagements have amounts in EUR. Clear those amounts before changing the currency.",
+    });
+    expect(countEngagementsWithAmounts).toHaveBeenCalledWith(clientId);
   });
 
   it("allows a no-op 'change' to the same currency, without looking anything up", async () => {
@@ -15,7 +37,7 @@ describe("assertCurrencyChangeAllowed", () => {
     await expect(
       assertCurrencyChangeAllowed(
         { clientId, from: "GBP", to: "GBP" },
-        { countInvoicesForClient },
+        { countInvoicesForClient, ...noAmounts },
       ),
     ).resolves.toBeUndefined();
     expect(countInvoicesForClient).not.toHaveBeenCalled();
@@ -29,7 +51,7 @@ describe("assertCurrencyChangeAllowed", () => {
     await expect(
       assertCurrencyChangeAllowed(
         { clientId, from: "GBP", to: "EUR" },
-        { countInvoicesForClient },
+        { countInvoicesForClient, ...noAmounts },
       ),
     ).rejects.toMatchObject({
       status: 409,

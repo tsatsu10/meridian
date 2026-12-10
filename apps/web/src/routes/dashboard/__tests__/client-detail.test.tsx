@@ -360,6 +360,35 @@ describe("ClientDetailPage", () => {
     expect(await screen.findByDisplayValue("Globex GmbH")).toBeInTheDocument();
   });
 
+  it("shows a refused currency change inline on the currency field", async () => {
+    const refusal =
+      "This client's engagements have amounts in EUR. Clear those amounts before changing the currency.";
+    serve();
+    const served = mockFetch.getMockImplementation();
+    mockFetch.mockImplementation((url: string, init?: { method?: string }) =>
+      init?.method === "PATCH"
+        ? jsonResponse({ error: { message: refusal, code: "RES_003" } }, 409)
+        : served?.(url, init),
+    );
+    const user = userEvent.setup();
+    renderPage(MANAGE);
+    await user.click(
+      await screen.findByRole("button", { name: /edit client/i }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText(/^currency/i), "JPY");
+    await user.click(
+      within(dialog).getByRole("button", { name: /save changes/i }),
+    );
+
+    const currency = within(dialog).getByLabelText(/^currency/i);
+    await waitFor(() =>
+      expect(currency).toHaveAccessibleDescription(refusal),
+    );
+    expect(currency).toBeInvalid();
+    expect(within(dialog).getByLabelText(/^name/i)).toBeValid();
+  });
+
   it("opens New engagement with the client's currency", async () => {
     serve();
     const user = userEvent.setup();

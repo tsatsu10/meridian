@@ -102,9 +102,18 @@ function ClientFormBody({
       for (const { field, message } of error.fieldErrors) {
         if (field in values) next[field as FieldKey] = message;
       }
-      // A duplicate name is a conflict on the name field even when the server
-      // sends only the sentence.
-      if (error.status === 409 && !next.name) next.name = error.message;
+      // A 409 carries only the sentence. A refused currency change (invoices,
+      // or engagement amounts in the current currency) belongs on the
+      // currency field; any other conflict is a duplicate name.
+      if (error.status === 409 && !next.name && !next.currency) {
+        const currencyChanged =
+          client !== undefined && values.currency !== client.currency;
+        if (currencyChanged && /currency/i.test(error.message)) {
+          next.currency = error.message;
+        } else {
+          next.name = error.message;
+        }
+      }
     }
     setFieldErrors(next);
     setFormError(
