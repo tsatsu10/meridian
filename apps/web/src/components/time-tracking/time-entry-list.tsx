@@ -9,9 +9,12 @@ export function formatHours(seconds: number): string {
   return `${Number((seconds / 3600).toFixed(1))}h`;
 }
 
-function formatEntryDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
+export function formatEntryDuration(seconds: number): string {
+  // Round to whole minutes first, then split: rounding the remainder alone
+  // turns 3599s into "60m" and 7170s into "1h 60m".
+  const total = Math.round(seconds / 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   if (h === 0) return `${m}m`;
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }

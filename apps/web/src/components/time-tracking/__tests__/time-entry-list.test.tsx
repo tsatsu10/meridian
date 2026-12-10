@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TimeEntryWithProject } from "@/fetchers/time-entry/types";
-import { TimeEntryList } from "../time-entry-list";
+import { formatEntryDuration, TimeEntryList } from "../time-entry-list";
 
 global.fetch = vi.fn();
 const mockFetch = global.fetch as unknown as ReturnType<typeof vi.fn>;
@@ -159,5 +159,20 @@ describe("TimeEntryList", () => {
       wrapper: wrapper(),
     });
     expect(screen.getByText(/log your first hour/i)).toBeInTheDocument();
+  });
+});
+
+describe("formatEntryDuration", () => {
+  it.each([
+    [59, "1m"],
+    [3540, "59m"],
+    [3570, "1h"],
+    [3599, "1h"],
+    [3600, "1h"],
+    [5400, "1h 30m"],
+    [7170, "2h"],
+    [7199, "2h"],
+  ])("formats %is as %s, never 60m", (seconds, expected) => {
+    expect(formatEntryDuration(seconds)).toBe(expected);
   });
 });
