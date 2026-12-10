@@ -7,9 +7,7 @@ import {
 } from "../clients/lib/authorize";
 import { idParamSchema, rejectInvalid } from "../clients/lib/validation";
 import archiveEngagement from "./controllers/archive-engagement";
-import createEngagement, {
-  type EngagementResult,
-} from "./controllers/create-engagement";
+import createEngagement from "./controllers/create-engagement";
 import getEngagement from "./controllers/get-engagement";
 import listEngagements from "./controllers/list-engagements";
 import updateEngagement from "./controllers/update-engagement";
@@ -21,29 +19,14 @@ import {
 } from "./lib/validation";
 
 /**
- * The 400 for type-specific validation failures. The shared error handler only
- * exposes `details` in development, and the web form needs the per-field
- * messages everywhere, so the field list travels as `error.errors`:
- *   { error: { message, code: "VALIDATION_ERROR", statusCode: 400,
- *              errors: [{ field, message }] } }
- */
-function fieldErrors(result: Extract<EngagementResult, { ok: false }>) {
-  return {
-    error: {
-      message: result.errors[0]?.message ?? "Validation failed",
-      code: "VALIDATION_ERROR",
-      statusCode: 400,
-      errors: result.errors,
-    },
-  };
-}
-
-/**
  * Engagements. Reads gate on canViewClients, writes on canManageClients. No
  * DELETE route: engagements are archived, never deleted.
  *
  * List and create take a caller-supplied workspace (authorizeWorkspace); the
  * :id routes authorize against the loaded row's own workspace.
+ *
+ * Type-specific validation failures throw ValidationError with per-field
+ * `errors`, which the error handler serialises as `error.errors` (VAL_001).
  */
 const engagements = new Hono<{ Variables: { userEmail: string } }>()
   .get(
@@ -67,10 +50,7 @@ const engagements = new Hono<{ Variables: { userEmail: string } }>()
         input.workspaceId,
         CLIENT_WRITE,
       );
-      const result = await createEngagement(input);
-      return result.ok
-        ? c.json(result.engagement, 201)
-        : c.json(fieldErrors(result), 400);
+      return c.json(await createEngagement(input), 201);
     },
   )
   .get("/:id", zValidator("param", idParamSchema, rejectInvalid), async (c) => {
@@ -92,14 +72,9 @@ const engagements = new Hono<{ Variables: { userEmail: string } }>()
         id,
         CLIENT_WRITE,
       );
-      const result = await updateEngagement(
-        engagement,
-        clientName,
-        c.req.valid("json"),
+      return c.json(
+        await updateEngagement(engagement, clientName, c.req.valid("json")),
       );
-      return result.ok
-        ? c.json(result.engagement)
-        : c.json(fieldErrors(result), 400);
     },
   )
   .post(

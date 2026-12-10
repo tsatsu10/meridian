@@ -153,11 +153,19 @@ export class InsufficientPermissionsError extends AppError {
  * Validation errors (400)
  */
 export class ValidationError extends AppError {
+  /**
+   * Per-field problems for forms. Unlike `details` (development only), the
+   * error handler always serialises these as `error.errors`.
+   */
+  public readonly errors?: { field: string; message: string }[];
+
   constructor(
     message = "Validation failed",
     details?: Record<string, unknown>,
+    errors?: { field: string; message: string }[],
   ) {
     super(400 as AppStatusCode, message, ErrorCode.VALIDATION_ERROR, details);
+    this.errors = errors;
   }
 }
 

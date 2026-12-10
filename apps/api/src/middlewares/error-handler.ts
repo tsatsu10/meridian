@@ -13,6 +13,7 @@ import {
   getErrorDetails,
   isOperationalError,
   ErrorCode,
+  ValidationError,
 } from "../utils/errors";
 import { logger } from "../utils/logger";
 import { auditLogger } from "../utils/audit-logger";
@@ -26,6 +27,7 @@ interface ErrorResponse {
     code: string;
     statusCode: number;
     details?: Record<string, unknown>;
+    errors?: { field: string; message: string }[];
     requestId?: string;
     timestamp: string;
     path?: string;
@@ -57,6 +59,7 @@ export async function errorHandler(err: Error, c: Context) {
       code,
       statusCode,
       details: process.env.NODE_ENV === "development" ? details : undefined,
+      errors: err instanceof ValidationError ? err.errors : undefined,
       requestId,
       timestamp: new Date().toISOString(),
       path,

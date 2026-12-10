@@ -193,10 +193,15 @@ describe.skipIf(!dbAvailable)("engagements CRUD (integration)", () => {
       });
       expect(res.status).toBe(400);
       const body = await res.json();
-      expect(body.error.code).toBe("VALIDATION_ERROR");
+      expect(body.error.code).toBe("VAL_001");
       expect(
         body.error.errors.map((e: { field: string }) => e.field).sort(),
       ).toEqual(["budget", "period"]);
+      expect(body.error.errors[0]).toEqual({
+        field: expect.any(String),
+        message: expect.any(String),
+      });
+      expect(body.error.requestId).toBeTruthy();
     });
 
     it("refuses an engagement whose client is in another workspace", async () => {
@@ -418,6 +423,51 @@ describe.skipIf(!dbAvailable)("engagements CRUD (integration)", () => {
         rolloverCapSeconds: null,
         budgetSeconds: null,
         budgetAmount: 500000,
+      });
+    });
+
+    it("clears budgetAmount on a type change unless it is re-sent", async () => {
+      const { id } = await make(
+        retainer({ name: "Money", budgetAmount: 90000 }),
+      );
+      const bad = await patch(id, { type: "fixed_fee" });
+      expect(bad.status).toBe(400);
+      const body = await bad.json();
+      expect(body.error.code).toBe("VAL_001");
+      expect(body.error.errors[0].field).toBe("budgetAmount");
+      expect(await rowById(id)).toMatchObject({
+        type: "retainer",
+        budgetAmount: 90000,
+      });
+
+      const ok = await patch(id, { type: "fixed_fee", budgetAmount: 250000 });
+      expect(ok.status).toBe(200);
+      expect(await rowById(id)).toMatchObject({
+        type: "fixed_fee",
+        budgetAmount: 250000,
+      });
+    });
+
+    it("does not carry a T&M cap into a retainer", async () => {
+      const { id } = await make({
+        workspaceId,
+        clientId,
+        name: "Capped",
+        type: "time_and_materials",
+        defaultBillRate: 12500,
+        budgetAmount: 1000000,
+      });
+      const res = await patch(id, {
+        type: "retainer",
+        period: "monthly",
+        budgetSeconds: 36000,
+      });
+      expect(res.status).toBe(200);
+      expect(await rowById(id)).toMatchObject({
+        type: "retainer",
+        budgetAmount: null,
+        budgetSeconds: 36000,
+        defaultBillRate: 12500,
       });
     });
 

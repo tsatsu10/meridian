@@ -1,3 +1,5 @@
+import { ValidationError } from "../../utils/errors";
+
 export const ENGAGEMENT_TYPES = [
   "retainer",
   "fixed_fee",
@@ -135,4 +137,16 @@ export function validateEngagement(
   }
 
   return errors.length ? { ok: false, errors } : { ok: true };
+}
+
+/** Throws the standard 400 (VAL_001) carrying every field error as `error.errors`. */
+export function assertValidEngagement(input: EngagementTermsInput): void {
+  const result = validateEngagement(input);
+  if (!result.ok) {
+    throw new ValidationError(
+      result.errors[0]?.message ?? "Validation failed",
+      undefined,
+      result.errors,
+    );
+  }
 }
