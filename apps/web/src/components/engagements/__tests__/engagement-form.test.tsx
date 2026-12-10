@@ -350,3 +350,41 @@ describe("EngagementForm: edit", () => {
     }
   });
 });
+
+describe("EngagementForm: required state", () => {
+  it("exposes aria-required on required fields only", async () => {
+    const user = userEvent.setup();
+    render(<EngagementForm workspaceId="ws1" clientId="c1" currency="USD" />, {
+      wrapper,
+    });
+    await user.click(
+      screen.getByRole("radio", { name: /time and materials/i }),
+    );
+    expect(screen.getByText(/fields marked \* are required/i)).toBeVisible();
+    expect(screen.getByLabelText(/hourly rate/i)).toHaveAttribute(
+      "aria-required",
+      "true",
+    );
+    expect(screen.getByLabelText(/not-to-exceed/i)).not.toHaveAttribute(
+      "aria-required",
+    );
+    await user.click(screen.getByRole("radio", { name: /fixed fee/i }));
+    expect(screen.getByLabelText(/total fee/i)).toHaveAttribute(
+      "aria-required",
+      "true",
+    );
+    await user.click(screen.getByRole("radio", { name: /retainer/i }));
+    expect(screen.getByLabelText(/hours each period/i)).toHaveAttribute(
+      "aria-required",
+      "true",
+    );
+    await user.selectOptions(
+      screen.getByLabelText(/unused hours/i),
+      "carry_capped",
+    );
+    expect(screen.getByLabelText(/most hours/i)).toHaveAttribute(
+      "aria-required",
+      "true",
+    );
+  });
+});

@@ -433,6 +433,11 @@ export function EngagementForm({
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      {type && (
+        <p className="text-sm text-muted-foreground">
+          Fields marked * are required.
+        </p>
+      )}
       <div className="space-y-2">
         <Label id={idOf("type-label")}>Type of engagement</Label>
         <RadioGroup
@@ -494,6 +499,7 @@ export function EngagementForm({
               >
                 <select
                   {...describe("period")}
+                  aria-required="true"
                   className={SELECT_CLASS}
                   value={period}
                   onChange={(e) => setPeriod(e.target.value)}
@@ -543,6 +549,7 @@ export function EngagementForm({
                 >
                   <Input
                     {...describe("budget", true)}
+                    aria-required="true"
                     inputMode="decimal"
                     value={hours}
                     onChange={(e) => setHours(e.target.value)}
@@ -560,6 +567,7 @@ export function EngagementForm({
                 >
                   <Input
                     {...describe("budget", true)}
+                    aria-required="true"
                     inputMode="decimal"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
@@ -576,6 +584,7 @@ export function EngagementForm({
               >
                 <select
                   {...describe("rollover")}
+                  aria-required="true"
                   className={SELECT_CLASS}
                   value={rollover}
                   onChange={(e) => setRollover(e.target.value)}
@@ -600,6 +609,7 @@ export function EngagementForm({
                 >
                   <Input
                     {...describe("cap")}
+                    aria-required="true"
                     inputMode="decimal"
                     value={cap}
                     onChange={(e) => setCap(e.target.value)}
@@ -619,6 +629,7 @@ export function EngagementForm({
             >
               <Input
                 {...describe("amount")}
+                aria-required="true"
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -637,6 +648,7 @@ export function EngagementForm({
               >
                 <Input
                   {...describe("rate")}
+                  aria-required="true"
                   inputMode="decimal"
                   value={rate}
                   onChange={(e) => setRate(e.target.value)}
