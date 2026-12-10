@@ -20,6 +20,19 @@ async function updateContact(
 ): Promise<ContactDto> {
   const row = await withPrimaryConflict(() =>
     getDatabase().transaction(async (tx) => {
+      // Confirm the contact is under this client BEFORE demoting anyone, and
+      // throw inside the transaction so nothing is committed on a miss.
+      const [existing] = await tx
+        .select({ id: clientContactTable.id })
+        .from(clientContactTable)
+        .where(
+          and(
+            eq(clientContactTable.id, contactId),
+            eq(clientContactTable.clientId, clientId),
+          ),
+        )
+        .limit(1);
+      if (!existing) throw new NotFoundError("Contact");
       if (patch.isPrimary) await demoteOtherPrimaries(tx, clientId, contactId);
       const [updated] = await tx
         .update(clientContactTable)

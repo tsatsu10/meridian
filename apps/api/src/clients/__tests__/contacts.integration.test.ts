@@ -372,4 +372,58 @@ describe.skipIf(!dbAvailable)("client contacts (integration)", () => {
       );
     expect(primaries).toHaveLength(1);
   });
+
+  describe("PATCH isPrimary on a contact that is not under this client", () => {
+    let urlClient = "";
+    let currentPrimary = "";
+    let otherClientContact = "";
+
+    beforeAll(async () => {
+      urlClient = await newClient(workspaceId, "Rollback URL Co");
+      const otherClient = await newClient(workspaceId, "Rollback Other Co");
+      currentPrimary = (
+        await (
+          await add("manager", urlClient, {
+            name: "Keeper",
+            email: "k@x.com",
+            isPrimary: true,
+          })
+        ).json()
+      ).id;
+      otherClientContact = (
+        await (
+          await add("manager", otherClient, {
+            name: "Elsewhere",
+            email: "e@x.com",
+          })
+        ).json()
+      ).id;
+    });
+
+    const primariesOf = async () =>
+      (await listContacts(urlClient))
+        .filter((c) => c.isPrimary)
+        .map((c) => c.id);
+
+    it("404s another client's real contactId and keeps the current primary", async () => {
+      const res = await call(
+        "manager",
+        `/api/clients/${urlClient}/contacts/${otherClientContact}`,
+        { method: "PATCH", body: { isPrimary: true } },
+      );
+      expect(res.status).toBe(404);
+      expect(await primariesOf()).toEqual([currentPrimary]);
+      expect((await rowFor(otherClientContact))?.isPrimary).toBe(false);
+    });
+
+    it("404s a nonexistent contactId and keeps the current primary", async () => {
+      const res = await call(
+        "manager",
+        `/api/clients/${urlClient}/contacts/no-such-contact`,
+        { method: "PATCH", body: { isPrimary: true } },
+      );
+      expect(res.status).toBe(404);
+      expect(await primariesOf()).toEqual([currentPrimary]);
+    });
+  });
 });
