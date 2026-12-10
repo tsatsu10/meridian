@@ -15,6 +15,7 @@ import reports from "./reports";
 // Import the new database connection system
 import { getDatabase } from "./database/connection";
 import clients from "./clients";
+import engagements from "./engagements";
 import label from "./label";
 import { auth } from "./middlewares/auth";
 import cacheHeaders from "./middlewares/cache-headers";
@@ -285,6 +286,7 @@ const attachmentRoute = app.route("/api/attachment", attachment);
 const timeEntryRoute = app.route("/api/time-entry", timeEntry);
 const labelRoute = app.route("/api/label", label);
 const clientsRoute = app.route("/api/clients", clients);
+const engagementsRoute = app.route("/api/engagements", engagements);
 const notificationRoute = app.route("/api/notification", notification);
 const settingsRoute = app.route("/api/settings", settings);
 const auditSettingsRoute = app.route("/api/settings/audit", auditSettings);

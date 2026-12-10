@@ -1,0 +1,54 @@
+import type { Engagement } from "../../database/schema";
+
+/**
+ * What the API returns for an engagement. Money is integer minor units in the
+ * client's currency, durations are seconds. Like ClientDto it omits
+ * workspaceId and updatedAt; `clientName` is joined in so the web never needs a
+ * second request to label a row.
+ */
+export type EngagementDto = {
+  id: string;
+  clientId: string;
+  clientName: string;
+  name: string;
+  type: string;
+  status: string;
+  startsOn: Date | null;
+  endsOn: Date | null;
+  defaultBillRate: number | null;
+  budgetAmount: number | null;
+  budgetSeconds: number | null;
+  period: string;
+  rollover: string;
+  rolloverCapSeconds: number | null;
+  roundingIncrementMinutes: number;
+  notes: string | null;
+  isArchived: boolean;
+  createdAt: Date;
+};
+
+export function toEngagementDto(
+  row: Engagement,
+  clientName: string,
+): EngagementDto {
+  return {
+    id: row.id,
+    clientId: row.clientId,
+    clientName,
+    name: row.name,
+    type: row.type,
+    status: row.status,
+    startsOn: row.startsOn,
+    endsOn: row.endsOn,
+    defaultBillRate: row.defaultBillRate,
+    budgetAmount: row.budgetAmount,
+    budgetSeconds: row.budgetSeconds,
+    period: row.period,
+    rollover: row.rollover,
+    rolloverCapSeconds: row.rolloverCapSeconds,
+    roundingIncrementMinutes: row.roundingIncrementMinutes,
+    notes: row.notes,
+    isArchived: row.isArchived,
+    createdAt: row.createdAt,
+  };
+}
