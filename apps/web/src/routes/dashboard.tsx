@@ -12,6 +12,7 @@ import EmptyWorkspaceState from "@/components/workspace/empty-state";
 import SelectWorkspaceState from "@/components/workspace/select-workspace-state";
 import useGetWorkspaces from "@/hooks/queries/workspace/use-get-workspaces";
 import useWorkspaceStore from "@/store/workspace";
+import { GlobalTimer } from "@/components/time-tracking/global-timer";
 import { DashboardErrorBoundary } from "@/components/error-boundary/error-boundary";
 import {
   Outlet,
@@ -62,6 +63,8 @@ function DashboardIndexRouteComponent() {
               )}
             </>
           )}
+
+          <GlobalTimer />
 
           {/* Dynamic content with dock navigation support */}
           <div className="flex-1">

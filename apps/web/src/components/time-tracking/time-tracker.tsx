@@ -3,26 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import useStartTimer from "@/hooks/mutations/time-entry/use-start-timer";
 import useStopTimer from "@/hooks/mutations/time-entry/use-stop-timer";
-import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useRunningTimer from "@/hooks/queries/time-entry/use-running-timer";
 import { cn } from "@/lib/cn";
 import { userMessage } from "@/lib/user-message";
-import useWorkspaceStore from "@/store/workspace";
-
-type ProjectOption = { id: string; name: string };
-
-function toProjectOptions(data: unknown): ProjectOption[] {
-  const list = Array.isArray(data)
-    ? data
-    : data && typeof data === "object" && "projects" in data
-      ? (data as { projects: unknown }).projects
-      : [];
-  if (!Array.isArray(list)) return [];
-  return list.filter(
-    (p): p is ProjectOption =>
-      !!p && typeof p.id === "string" && typeof p.name === "string",
-  );
-}
+import { useProjectOptions, useProjectTaskOptions } from "./project-options";
 
 export function formatElapsed(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
@@ -53,10 +37,10 @@ export function TimeTracker({
   const ids = useId();
   const projectFieldId = `${ids}-project`;
   const descriptionFieldId = `${ids}-description`;
+  const taskFieldId = `${ids}-task`;
 
-  const workspaceId = useWorkspaceStore((s) => s.workspace?.id) ?? "";
   const runningQuery = useRunningTimer();
-  const projectsQuery = useGetProjects({ workspaceId, includeArchived: false });
+  const { projects, query: projectsQuery } = useProjectOptions();
   const startTimer = useStartTimer();
   const stopTimer = useStopTimer();
 
@@ -64,11 +48,12 @@ export function TimeTracker({
   const now = useNow(!!running);
 
   const [projectId, setProjectId] = useState("");
+  const [taskId, setTaskId] = useState("");
   const [description, setDescription] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [announcement, setAnnouncement] = useState("");
 
-  const projects = toProjectOptions(projectsQuery.data);
+  const { tasks } = useProjectTaskOptions(projectId);
   const elapsed = running
     ? formatElapsed((now - Date.parse(running.startTime)) / 1000)
     : null;
@@ -76,6 +61,7 @@ export function TimeTracker({
   const begin = () => {
     const input = {
       projectId,
+      ...(taskId ? { taskId } : {}),
       ...(description.trim() ? { description: description.trim() } : {}),
     };
     const name = projects.find((p) => p.id === projectId)?.name;
@@ -83,6 +69,7 @@ export function TimeTracker({
       onSuccess: () => {
         setConfirming(false);
         setDescription("");
+        setTaskId("");
         setAnnouncement(`Timer started${name ? ` on ${name}` : ""}.`);
       },
       onError: () => setConfirming(false),
@@ -172,6 +159,7 @@ export function TimeTracker({
             value={projectId}
             onChange={(e) => {
               setProjectId(e.target.value);
+              setTaskId("");
               setConfirming(false);
             }}
             className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
@@ -184,6 +172,28 @@ export function TimeTracker({
             ))}
           </select>
         </div>
+
+        {!compact && (
+          <div className="flex flex-col gap-1">
+            <label htmlFor={taskFieldId} className="text-sm font-medium">
+              Task (optional)
+            </label>
+            <select
+              id={taskFieldId}
+              value={taskId}
+              onChange={(e) => setTaskId(e.target.value)}
+              disabled={!projectId}
+              className="h-9 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <option value="">No specific task</option>
+              {tasks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {!compact && (
           <div className="flex flex-col gap-1">

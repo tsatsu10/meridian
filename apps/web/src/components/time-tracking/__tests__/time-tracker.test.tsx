@@ -67,6 +67,11 @@ function installFetch() {
       running = null;
       return res({ id: "te-1" });
     }
+    if (url.includes("/task/tasks/")) {
+      return res({
+        columns: [{ id: "todo", tasks: [{ id: "t-1", title: "Wireframes" }] }],
+      });
+    }
     if (url.includes("/project")) {
       return res({ projects: PROJECTS, pagination: {} });
     }
@@ -150,6 +155,28 @@ describe("TimeTracker", () => {
       description: "Wireframes",
     });
     expect(screen.getByRole("status")).toHaveTextContent(/timer started/i);
+  });
+
+  it("starts against a task of the chosen project", async () => {
+    const user = userEvent.setup();
+    render(<TimeTracker />, { wrapper: withClient() });
+    await pickProject(user, "ACME Rebuild");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("option", { name: "Wireframes" }),
+      ).toBeInTheDocument(),
+    );
+    await user.selectOptions(screen.getByLabelText(/^task/i), "Wireframes");
+    await user.click(screen.getByRole("button", { name: /start/i }));
+    await waitFor(() => {
+      const call = mockFetch.mock.calls.find((c) =>
+        urlOf(c[0]).includes("/time-entry/start"),
+      );
+      expect(JSON.parse(call?.[1].body)).toEqual({
+        projectId: "p-acme",
+        taskId: "t-1",
+      });
+    });
   });
 
   it("says which project is running, not just that something is", async () => {

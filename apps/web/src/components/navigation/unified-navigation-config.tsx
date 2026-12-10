@@ -138,6 +138,15 @@ export const useDashboardNavigation = (): NavigationItem[] => {
         permissions: ["canViewClients"],
       },
       {
+        id: "time",
+        label: "Time",
+        icon: Clock,
+        href: "/dashboard/time",
+        category: "workspace",
+        color: "bg-gradient-to-br from-sky-500 to-sky-600",
+        permissions: ["canTrackTime"],
+      },
+      {
         id: "teams",
         label: "Teams",
         icon: Users,

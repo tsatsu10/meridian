@@ -13,6 +13,7 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as AcceptInvitationRouteImport } from './routes/accept-invitation'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
+import { Route as DashboardTimeRouteImport } from './routes/dashboard/time'
 import { Route as DashboardTeamsRouteImport } from './routes/dashboard/teams'
 import { Route as DashboardSettingsRouteImport } from './routes/dashboard/settings'
 import { Route as DashboardSecurityRouteImport } from './routes/dashboard/security'
@@ -86,6 +87,11 @@ const IndexRoute = IndexRouteImport.update({
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardTimeRoute = DashboardTimeRouteImport.update({
+  id: '/time',
+  path: '/time',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardTeamsRoute = DashboardTeamsRouteImport.update({
@@ -421,6 +427,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/security': typeof DashboardSecurityRoute
   '/dashboard/settings': typeof DashboardSettingsRouteWithChildren
   '/dashboard/teams': typeof DashboardTeamsRouteWithChildren
+  '/dashboard/time': typeof DashboardTimeRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/admin/roles': typeof DashboardAdminRolesRoute
   '/dashboard/clients/$clientId': typeof DashboardClientsClientIdRoute
@@ -478,6 +485,7 @@ export interface FileRoutesByTo {
   '/dashboard/rbac-explanation': typeof DashboardRbacExplanationRoute
   '/dashboard/security': typeof DashboardSecurityRoute
   '/dashboard/teams': typeof DashboardTeamsRouteWithChildren
+  '/dashboard/time': typeof DashboardTimeRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/admin/roles': typeof DashboardAdminRolesRoute
   '/dashboard/clients/$clientId': typeof DashboardClientsClientIdRoute
@@ -537,6 +545,7 @@ export interface FileRoutesById {
   '/dashboard/security': typeof DashboardSecurityRoute
   '/dashboard/settings': typeof DashboardSettingsRouteWithChildren
   '/dashboard/teams': typeof DashboardTeamsRouteWithChildren
+  '/dashboard/time': typeof DashboardTimeRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/admin/roles': typeof DashboardAdminRolesRoute
   '/dashboard/clients_/$clientId': typeof DashboardClientsClientIdRoute
@@ -599,6 +608,7 @@ export interface FileRouteTypes {
     | '/dashboard/security'
     | '/dashboard/settings'
     | '/dashboard/teams'
+    | '/dashboard/time'
     | '/dashboard/'
     | '/dashboard/admin/roles'
     | '/dashboard/clients/$clientId'
@@ -656,6 +666,7 @@ export interface FileRouteTypes {
     | '/dashboard/rbac-explanation'
     | '/dashboard/security'
     | '/dashboard/teams'
+    | '/dashboard/time'
     | '/dashboard'
     | '/dashboard/admin/roles'
     | '/dashboard/clients/$clientId'
@@ -714,6 +725,7 @@ export interface FileRouteTypes {
     | '/dashboard/security'
     | '/dashboard/settings'
     | '/dashboard/teams'
+    | '/dashboard/time'
     | '/dashboard/'
     | '/dashboard/admin/roles'
     | '/dashboard/clients_/$clientId'
@@ -794,6 +806,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/dashboard/'
       preLoaderRoute: typeof DashboardIndexRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/time': {
+      id: '/dashboard/time'
+      path: '/time'
+      fullPath: '/dashboard/time'
+      preLoaderRoute: typeof DashboardTimeRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/teams': {
@@ -1335,6 +1354,7 @@ interface DashboardRouteChildren {
   DashboardSecurityRoute: typeof DashboardSecurityRoute
   DashboardSettingsRoute: typeof DashboardSettingsRouteWithChildren
   DashboardTeamsRoute: typeof DashboardTeamsRouteWithChildren
+  DashboardTimeRoute: typeof DashboardTimeRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardAdminRolesRoute: typeof DashboardAdminRolesRoute
   DashboardClientsClientIdRoute: typeof DashboardClientsClientIdRoute
@@ -1357,6 +1377,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardSecurityRoute: DashboardSecurityRoute,
   DashboardSettingsRoute: DashboardSettingsRouteWithChildren,
   DashboardTeamsRoute: DashboardTeamsRouteWithChildren,
+  DashboardTimeRoute: DashboardTimeRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardAdminRolesRoute: DashboardAdminRolesRoute,
   DashboardClientsClientIdRoute: DashboardClientsClientIdRoute,

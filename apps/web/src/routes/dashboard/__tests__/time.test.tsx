@@ -1,0 +1,83 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import useWorkspaceStore from "@/store/workspace";
+
+let granted: string[] = [];
+
+vi.mock("@/lib/permissions", () => ({
+  useRBACAuth: () => ({
+    hasPermission: (key: string) => granted.includes(key),
+  }),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  createFileRoute: () => (options: Record<string, unknown>) => options,
+}));
+
+vi.mock("@/components/performance/lazy-dashboard-layout", () => ({
+  default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+import { TimePage } from "../time";
+
+global.fetch = vi.fn();
+const mockFetch = global.fetch as unknown as ReturnType<typeof vi.fn>;
+const res = (body: unknown, status = 200) => ({
+  ok: status < 400,
+  status,
+  json: async () => body,
+});
+
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <TimePage />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  mockFetch.mockReset();
+  granted = [];
+  useWorkspaceStore.setState({
+    workspace: { id: "ws-1", name: "Acme" } as never,
+  });
+  mockFetch.mockImplementation(async (input: unknown) => {
+    const url = String(input);
+    if (url.includes("/time-entry/running")) return res(null);
+    if (url.includes("/time-entry?")) return res([]);
+    if (url.includes("/settings")) return res({ timezone: "UTC" });
+    if (url.includes("/project")) return res({ projects: [], pagination: {} });
+    return res({}, 404);
+  });
+});
+
+describe("Time page", () => {
+  it("shows the timer and the log form side by side for a tracker", async () => {
+    granted = ["canTrackTime"];
+    renderPage();
+    expect(
+      await screen.findByRole("region", { name: /time tracker/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: /log time/i })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText(/log your first hour/i)).toBeInTheDocument(),
+    );
+  });
+
+  it("offers nothing to do without canTrackTime", () => {
+    renderPage();
+    expect(
+      screen.getByText(/time tracking isn't available for your role/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText(/log your first hour/i)).not.toBeInTheDocument();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
