@@ -12,6 +12,7 @@ import { useLocation } from "@tanstack/react-router";
 import {
   Home,
   CheckSquare,
+  Briefcase,
   FolderOpen,
   Users,
   BarChart3,
@@ -126,6 +127,15 @@ export const useDashboardNavigation = (): NavigationItem[] => {
         category: "workspace",
         shortcut: "⌘P",
         color: "bg-gradient-to-br from-purple-500 to-purple-600",
+      },
+      {
+        id: "clients",
+        label: "Clients",
+        icon: Briefcase,
+        href: "/dashboard/clients",
+        category: "workspace",
+        color: "bg-gradient-to-br from-teal-500 to-teal-600",
+        permissions: ["canViewClients"],
       },
       {
         id: "teams",

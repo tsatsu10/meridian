@@ -18,6 +18,7 @@ import { Route as DashboardSettingsRouteImport } from './routes/dashboard/settin
 import { Route as DashboardSecurityRouteImport } from './routes/dashboard/security'
 import { Route as DashboardRbacExplanationRouteImport } from './routes/dashboard/rbac-explanation'
 import { Route as DashboardProjectsRouteImport } from './routes/dashboard/projects'
+import { Route as DashboardClientsRouteImport } from './routes/dashboard/clients'
 import { Route as DashboardCalendarRouteImport } from './routes/dashboard/calendar'
 import { Route as DashboardAuditRouteImport } from './routes/dashboard/audit'
 import { Route as DashboardAnalyticsRouteImport } from './routes/dashboard/analytics'
@@ -110,6 +111,11 @@ const DashboardRbacExplanationRoute =
 const DashboardProjectsRoute = DashboardProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
+  getParentRoute: () => DashboardRoute,
+} as any)
+const DashboardClientsRoute = DashboardClientsRouteImport.update({
+  id: '/clients',
+  path: '/clients',
   getParentRoute: () => DashboardRoute,
 } as any)
 const DashboardCalendarRoute = DashboardCalendarRouteImport.update({
@@ -402,6 +408,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/audit': typeof DashboardAuditRoute
   '/dashboard/calendar': typeof DashboardCalendarRoute
+  '/dashboard/clients': typeof DashboardClientsRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
   '/dashboard/rbac-explanation': typeof DashboardRbacExplanationRoute
   '/dashboard/security': typeof DashboardSecurityRoute
@@ -458,6 +465,7 @@ export interface FileRoutesByTo {
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/audit': typeof DashboardAuditRoute
   '/dashboard/calendar': typeof DashboardCalendarRoute
+  '/dashboard/clients': typeof DashboardClientsRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
   '/dashboard/rbac-explanation': typeof DashboardRbacExplanationRoute
   '/dashboard/security': typeof DashboardSecurityRoute
@@ -514,6 +522,7 @@ export interface FileRoutesById {
   '/dashboard/analytics': typeof DashboardAnalyticsRoute
   '/dashboard/audit': typeof DashboardAuditRoute
   '/dashboard/calendar': typeof DashboardCalendarRoute
+  '/dashboard/clients': typeof DashboardClientsRoute
   '/dashboard/projects': typeof DashboardProjectsRoute
   '/dashboard/rbac-explanation': typeof DashboardRbacExplanationRoute
   '/dashboard/security': typeof DashboardSecurityRoute
@@ -574,6 +583,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/audit'
     | '/dashboard/calendar'
+    | '/dashboard/clients'
     | '/dashboard/projects'
     | '/dashboard/rbac-explanation'
     | '/dashboard/security'
@@ -630,6 +640,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/audit'
     | '/dashboard/calendar'
+    | '/dashboard/clients'
     | '/dashboard/projects'
     | '/dashboard/rbac-explanation'
     | '/dashboard/security'
@@ -685,6 +696,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/audit'
     | '/dashboard/calendar'
+    | '/dashboard/clients'
     | '/dashboard/projects'
     | '/dashboard/rbac-explanation'
     | '/dashboard/security'
@@ -804,6 +816,13 @@ declare module '@tanstack/react-router' {
       path: '/projects'
       fullPath: '/dashboard/projects'
       preLoaderRoute: typeof DashboardProjectsRouteImport
+      parentRoute: typeof DashboardRoute
+    }
+    '/dashboard/clients': {
+      id: '/dashboard/clients'
+      path: '/clients'
+      fullPath: '/dashboard/clients'
+      preLoaderRoute: typeof DashboardClientsRouteImport
       parentRoute: typeof DashboardRoute
     }
     '/dashboard/calendar': {
@@ -1290,6 +1309,7 @@ interface DashboardRouteChildren {
   DashboardAnalyticsRoute: typeof DashboardAnalyticsRoute
   DashboardAuditRoute: typeof DashboardAuditRoute
   DashboardCalendarRoute: typeof DashboardCalendarRoute
+  DashboardClientsRoute: typeof DashboardClientsRoute
   DashboardProjectsRoute: typeof DashboardProjectsRoute
   DashboardRbacExplanationRoute: typeof DashboardRbacExplanationRoute
   DashboardSecurityRoute: typeof DashboardSecurityRoute
@@ -1310,6 +1330,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardAnalyticsRoute: DashboardAnalyticsRoute,
   DashboardAuditRoute: DashboardAuditRoute,
   DashboardCalendarRoute: DashboardCalendarRoute,
+  DashboardClientsRoute: DashboardClientsRoute,
   DashboardProjectsRoute: DashboardProjectsRoute,
   DashboardRbacExplanationRoute: DashboardRbacExplanationRoute,
   DashboardSecurityRoute: DashboardSecurityRoute,
