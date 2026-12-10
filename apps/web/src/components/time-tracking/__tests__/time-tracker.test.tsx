@@ -1,669 +1,283 @@
 /**
- * Time Tracker Tests
+ * Tests for the real TimeTracker component.
  *
- * Tests time tracking functionality:
- * - Start/stop timer
- * - Manual time entry
- * - Edit time entries
- * - Delete time entries
- * - Time summary
- * - Project/task association
- * - Time validation
+ * This file used to define its own inline `TimeTracker` and test that mock, so
+ * it never exercised a real component. Edit/delete/manual entry from that file
+ * are out of scope here (manual entry is Task 10; there is no edit/delete API).
  */
-
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import React from "react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import useWorkspaceStore from "@/store/workspace";
+import { TimeTracker } from "../time-tracker";
 
-interface TimeEntry {
+global.fetch = vi.fn();
+const mockFetch = global.fetch as unknown as ReturnType<typeof vi.fn>;
+
+const PROJECTS = [
+  { id: "p-acme", name: "ACME Rebuild" },
+  { id: "p-globex", name: "Globex Audit" },
+];
+
+type Running = {
   id: string;
-  taskId?: string;
-  projectId?: string;
-  description: string;
-  duration: number; // in seconds
-  startTime?: string;
-  endTime?: string;
-  date: string;
-  billable?: boolean;
+  projectId: string;
+  startTime: string;
+  project: { id: string; name: string };
+} | null;
+
+let running: Running;
+let startError: { status: number; message: string } | null;
+
+function res(body: unknown, status = 200) {
+  return { ok: status < 400, status, json: async () => body };
 }
 
-interface TimeTrackerProps {
-  entries?: TimeEntry[];
-  currentTimer?: {
-    taskId?: string;
-    projectId?: string;
-    description: string;
-    startTime: string;
-  } | null;
-  onStart?: (taskId?: string, projectId?: string, description?: string) => void;
-  onStop?: () => void;
-  onAdd?: (entry: Omit<TimeEntry, "id">) => Promise<void>;
-  onEdit?: (id: string, entry: Partial<TimeEntry>) => Promise<void>;
-  onDelete?: (id: string) => Promise<void>;
+function urlOf(input: unknown): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.toString();
+  return (input as Request).url;
 }
 
-function TimeTracker({
-  entries = [],
-  currentTimer,
-  onStart,
-  onStop,
-  onAdd,
-  onEdit,
-  onDelete,
-}: TimeTrackerProps) {
-  const [description, setDescription] = React.useState("");
-  const [duration, setDuration] = React.useState("");
-  const [selectedTaskId, setSelectedTaskId] = React.useState<string>("");
-  const [selectedProjectId, setSelectedProjectId] = React.useState<string>("");
-  const [editingId, setEditingId] = React.useState<string | null>(null);
-  const [editDescription, setEditDescription] = React.useState("");
-  const [editDuration, setEditDuration] = React.useState("");
-  const [isRunning, setIsRunning] = React.useState(false);
-  const [elapsed, setElapsed] = React.useState(0);
-
-  React.useEffect(() => {
-    if (currentTimer) {
-      setIsRunning(true);
-      const interval = setInterval(() => {
-        const start = new Date(currentTimer.startTime).getTime();
-        const now = Date.now();
-        setElapsed(Math.floor((now - start) / 1000));
-      }, 1000);
-      return () => clearInterval(interval);
+function installFetch() {
+  mockFetch.mockImplementation(async (input: unknown, init?: RequestInit) => {
+    const url = urlOf(input);
+    const method = init?.method ?? "GET";
+    if (url.includes("/time-entry/running")) return res(running);
+    if (url.includes("/time-entry/start")) {
+      if (startError) {
+        return res(
+          { error: { message: startError.message } },
+          startError.status,
+        );
+      }
+      const body = JSON.parse(String(init?.body));
+      const project = PROJECTS.find((p) => p.id === body.projectId);
+      running = {
+        id: "te-2",
+        projectId: body.projectId,
+        startTime: new Date().toISOString(),
+        project: project as { id: string; name: string },
+      };
+      return res(running, 201);
     }
-    setIsRunning(false);
-    setElapsed(0);
-  }, [currentTimer]);
-
-  const formatTime = (seconds: number): string => {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  const handleStart = () => {
-    onStart?.(
-      selectedTaskId || undefined,
-      selectedProjectId || undefined,
-      description || undefined,
-    );
-  };
-
-  const handleStop = () => {
-    onStop?.();
-  };
-
-  const handleAddManual = async () => {
-    if (!description.trim() || !duration) return;
-
-    const hours = Number.parseInt(duration.split(":")[0] || "0", 10);
-    const minutes = Number.parseInt(duration.split(":")[1] || "0", 10);
-    const totalSeconds = hours * 3600 + minutes * 60;
-
-    await onAdd?.({
-      description,
-      duration: totalSeconds,
-      taskId: selectedTaskId || undefined,
-      projectId: selectedProjectId || undefined,
-      date: new Date().toISOString().split("T")[0],
-    });
-
-    setDescription("");
-    setDuration("");
-    setSelectedTaskId("");
-    setSelectedProjectId("");
-  };
-
-  const handleEdit = async (id: string) => {
-    if (!editDescription.trim() || !editDuration) return;
-
-    const hours = Number.parseInt(editDuration.split(":")[0] || "0", 10);
-    const minutes = Number.parseInt(editDuration.split(":")[1] || "0", 10);
-    const totalSeconds = hours * 3600 + minutes * 60;
-
-    await onEdit?.(id, {
-      description: editDescription,
-      duration: totalSeconds,
-    });
-
-    setEditingId(null);
-    setEditDescription("");
-    setEditDuration("");
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!window.confirm("Delete this time entry?")) return;
-    await onDelete?.(id);
-  };
-
-  const totalTime =
-    entries.reduce((sum, entry) => sum + entry.duration, 0) + elapsed;
-  const totalHours = Math.floor(totalTime / 3600);
-
-  return (
-    <div className="time-tracker" data-testid="time-tracker">
-      <h2>Time Tracker</h2>
-
-      {/* Timer Section */}
-      <div className="timer-section">
-        {isRunning ? (
-          <div className="running-timer">
-            <div className="timer-display" role="timer" aria-live="polite">
-              {formatTime(elapsed)}
-            </div>
-            <p className="timer-description">
-              {currentTimer?.description || "No description"}
-            </p>
-            <button
-              type="button"
-              onClick={handleStop}
-              aria-label="Stop timer"
-              className="stop-button"
-            >
-              Stop
-            </button>
-          </div>
-        ) : (
-          <div className="stopped-timer">
-            <div className="timer-display">00:00:00</div>
-            <button
-              type="button"
-              onClick={handleStart}
-              disabled={isRunning}
-              aria-label="Start timer"
-              className="start-button"
-            >
-              Start Timer
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Manual Entry Form */}
-      <div className="manual-entry">
-        <h3>Add Manual Entry</h3>
-        <input
-          type="text"
-          placeholder="Description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          aria-label="Time entry description"
-        />
-        <input
-          type="text"
-          placeholder="HH:MM"
-          value={duration}
-          onChange={(e) => setDuration(e.target.value)}
-          pattern="\d{1,2}:\d{2}"
-          aria-label="Duration (HH:MM format)"
-        />
-        <button
-          type="button"
-          onClick={handleAddManual}
-          disabled={!description.trim() || !duration}
-          aria-label="Add time entry"
-        >
-          Add Entry
-        </button>
-      </div>
-
-      {/* Time Summary */}
-      <div
-        className="time-summary"
-        // biome-ignore lint/a11y/useSemanticElements: test mock component
-        role="status"
-        aria-live="polite"
-      >
-        <h3>Summary</h3>
-        <p>
-          Total Time: <strong>{formatTime(totalTime)}</strong> ({totalHours}{" "}
-          hours)
-        </p>
-        <p>Entries: {entries.length}</p>
-      </div>
-
-      {/* Time Entries List */}
-      <div className="entries-list">
-        <h3>Time Entries ({entries.length})</h3>
-        {entries.length === 0 ? (
-          <p className="no-entries">No time entries yet</p>
-        ) : (
-          <ul>
-            {entries.map((entry) => (
-              <li key={entry.id} className="time-entry">
-                {editingId === entry.id ? (
-                  <div className="edit-form">
-                    <input
-                      type="text"
-                      value={editDescription}
-                      onChange={(e) => setEditDescription(e.target.value)}
-                      aria-label="Edit description"
-                    />
-                    <input
-                      type="text"
-                      value={editDuration}
-                      onChange={(e) => setEditDuration(e.target.value)}
-                      pattern="\d{1,2}:\d{2}"
-                      aria-label="Edit duration"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(entry.id)}
-                      disabled={!editDescription.trim() || !editDuration}
-                      aria-label="Save edit"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingId(null);
-                        setEditDescription("");
-                        setEditDuration("");
-                      }}
-                      aria-label="Cancel edit"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <div className="entry-info">
-                      <p className="entry-description">{entry.description}</p>
-                      <p className="entry-duration">
-                        {formatTime(entry.duration)}
-                      </p>
-                      {entry.taskId && (
-                        <span
-                          className="entry-task"
-                          aria-label="Associated task"
-                        >
-                          Task: {entry.taskId}
-                        </span>
-                      )}
-                      {entry.billable && (
-                        <span className="billable-badge" aria-label="Billable">
-                          Billable
-                        </span>
-                      )}
-                    </div>
-                    <div className="entry-actions">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(entry.id);
-                          const hours = Math.floor(entry.duration / 3600);
-                          const minutes = Math.floor(
-                            (entry.duration % 3600) / 60,
-                          );
-                          setEditDescription(entry.description);
-                          setEditDuration(
-                            `${hours}:${minutes.toString().padStart(2, "0")}`,
-                          );
-                        }}
-                        aria-label={`Edit entry ${entry.description}`}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(entry.id)}
-                        aria-label={`Delete entry ${entry.description}`}
-                        className="delete-button"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
+    if (url.includes("/time-entry/stop") && method === "POST") {
+      running = null;
+      return res({ id: "te-1" });
+    }
+    if (url.includes("/project")) {
+      return res({ projects: PROJECTS, pagination: {} });
+    }
+    return res({}, 404);
+  });
 }
 
-const TestWrapper = ({ children }: { children: React.ReactNode }) => {
+function withClient() {
   const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-      mutations: { retry: false },
-    },
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-
-  return (
+  const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-};
+  return wrapper;
+}
+
+function runningOn(projectName: string, secondsAgo = 0): Running {
+  return {
+    id: "te-1",
+    projectId: "p-acme",
+    startTime: new Date(Date.now() - secondsAgo * 1000).toISOString(),
+    project: { id: "p-acme", name: projectName },
+  };
+}
+
+async function pickProject(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) {
+  const select = await screen.findByLabelText(/^project$/i);
+  await waitFor(() =>
+    expect(
+      screen.getByRole("option", { name }) as HTMLOptionElement,
+    ).toBeInTheDocument(),
+  );
+  await user.selectOptions(select, name);
+}
+
+beforeEach(() => {
+  mockFetch.mockReset();
+  running = null;
+  startError = null;
+  useWorkspaceStore.setState({
+    workspace: { id: "ws-1", name: "Acme" } as never,
+  });
+  installFetch();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("TimeTracker", () => {
-  const mockEntries: TimeEntry[] = [
-    {
-      id: "entry-1",
-      description: "Fixed bug",
-      duration: 3600, // 1 hour
-      date: "2024-01-01",
-      taskId: "task-1",
-      billable: true,
-    },
-    {
-      id: "entry-2",
-      description: "Code review",
-      duration: 1800, // 30 minutes
-      date: "2024-01-01",
-      projectId: "project-1",
-    },
-  ];
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    global.confirm = vi.fn(() => true);
-    // Don't use fake timers for these tests to avoid conflicts with userEvent
+  it("requires a project before it will start", async () => {
+    render(<TimeTracker />, { wrapper: withClient() });
+    const start = await screen.findByRole("button", { name: /start/i });
+    expect(start).toBeDisabled();
   });
 
-  it("should render time tracker", () => {
-    render(<TimeTracker />, { wrapper: TestWrapper });
-
-    expect(screen.getByTestId("time-tracker")).toBeInTheDocument();
-    expect(screen.getByText("Time Tracker")).toBeInTheDocument();
-  });
-
-  it("should show stopped timer initially", () => {
-    render(<TimeTracker />, { wrapper: TestWrapper });
-
-    const timerDisplays = screen.getAllByText("00:00:00");
-    expect(timerDisplays.length).toBeGreaterThan(0);
-    expect(screen.getByLabelText("Start timer")).toBeInTheDocument();
-  });
-
-  it("should start timer", async () => {
+  it("starts the chosen project with the description", async () => {
     const user = userEvent.setup();
-    const onStart = vi.fn();
-
-    render(<TimeTracker onStart={onStart} />, { wrapper: TestWrapper });
-
-    await user.click(screen.getByLabelText("Start timer"));
-
-    expect(onStart).toHaveBeenCalled();
-  });
-
-  it("should display running timer", () => {
-    const startTime = new Date(Date.now() - 5000).toISOString();
-    render(
-      <TimeTracker
-        currentTimer={{ description: "Working on feature", startTime }}
-      />,
-      { wrapper: TestWrapper },
+    render(<TimeTracker />, { wrapper: withClient() });
+    await pickProject(user, "ACME Rebuild");
+    await user.type(
+      screen.getByLabelText(/what are you working on/i),
+      "Wireframes",
     );
+    await user.click(screen.getByRole("button", { name: /start/i }));
 
-    expect(screen.getByRole("timer")).toBeInTheDocument();
-    expect(screen.getByText(/working on feature/i)).toBeInTheDocument();
-    expect(screen.getByLabelText("Stop timer")).toBeInTheDocument();
-  });
-
-  it("should stop timer", async () => {
-    const user = userEvent.setup();
-    const onStop = vi.fn();
-
-    const startTime = new Date(Date.now() - 5000).toISOString();
-    render(
-      <TimeTracker
-        currentTimer={{ description: "Working", startTime }}
-        onStop={onStop}
-      />,
-      { wrapper: TestWrapper },
+    await waitFor(() =>
+      expect(
+        screen.getByText("ACME Rebuild", { selector: "strong" }),
+      ).toBeInTheDocument(),
     );
-
-    await user.click(screen.getByLabelText("Stop timer"));
-
-    expect(onStop).toHaveBeenCalled();
+    const call = mockFetch.mock.calls.find((c) =>
+      urlOf(c[0]).includes("/time-entry/start"),
+    );
+    expect(JSON.parse(call?.[1].body)).toEqual({
+      projectId: "p-acme",
+      description: "Wireframes",
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(/timer started/i);
   });
 
-  it("should format time correctly", () => {
-    render(<TimeTracker />, { wrapper: TestWrapper });
-
-    // Timer display should show 00:00:00 (may appear multiple times)
-    const timerDisplays = screen.getAllByText("00:00:00");
-    expect(timerDisplays.length).toBeGreaterThan(0);
+  it("says which project is running, not just that something is", async () => {
+    running = runningOn("ACME Rebuild", 725);
+    render(<TimeTracker />, { wrapper: withClient() });
+    expect(
+      await screen.findByText("ACME Rebuild", { selector: "strong" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/running on/i)).toBeInTheDocument();
   });
 
-  it("should add manual time entry", async () => {
+  it("shows elapsed time that keeps counting, from the server's start time", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    running = runningOn("ACME Rebuild", 725); // 00:12:05
+    render(<TimeTracker />, { wrapper: withClient() });
+    expect(await screen.findByText(/00:12:0[5-9]/)).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(screen.getByText(/00:12:(1\d)/)).toBeInTheDocument();
+  });
+
+  it("keeps counting across a remount rather than resetting", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    running = runningOn("ACME Rebuild", 3600); // 01:00:00
+    const wrapper = withClient();
+    const first = render(<TimeTracker />, { wrapper });
+    expect(await screen.findByText(/01:00:0\d/)).toBeInTheDocument();
+    first.unmount();
+    render(<TimeTracker />, { wrapper });
+    expect(await screen.findByText(/01:00:\d\d/)).toBeInTheDocument();
+    expect(screen.queryByText(/^00:00:0\d$/)).not.toBeInTheDocument();
+  });
+
+  it("does not put the ticking clock in a live region", async () => {
+    running = runningOn("ACME Rebuild", 10);
+    render(<TimeTracker />, { wrapper: withClient() });
+    const clock = await screen.findByText(/00:00:\d\d/);
+    expect(
+      clock.closest("[aria-live], [role=status], [role=alert]"),
+    ).toBeNull();
+  });
+
+  it("warns before switching projects mid-timer, and starts only on confirm", async () => {
     const user = userEvent.setup();
-    const onAdd = vi.fn().mockResolvedValue(undefined);
+    running = runningOn("ACME Rebuild", 60);
+    render(<TimeTracker />, { wrapper: withClient() });
+    await screen.findByText("ACME Rebuild", { selector: "strong" });
+    await pickProject(user, "Globex Audit");
+    await user.click(screen.getByRole("button", { name: /^start/i }));
 
-    render(<TimeTracker onAdd={onAdd} />, { wrapper: TestWrapper });
-
-    await user.type(screen.getByLabelText("Time entry description"), "Meeting");
-    await user.type(screen.getByLabelText("Duration (HH:MM format)"), "1:30");
-    await user.click(screen.getByLabelText("Add time entry"));
-
-    await waitFor(() => {
-      expect(onAdd).toHaveBeenCalledWith(
-        expect.objectContaining({
-          description: "Meeting",
-          duration: 5400, // 1 hour 30 minutes = 5400 seconds
-        }),
+    expect(
+      screen.getByText(/stop the timer running on ACME Rebuild/i),
+    ).toBeInTheDocument();
+    const started = () =>
+      mockFetch.mock.calls.some((c) =>
+        urlOf(c[0]).includes("/time-entry/start"),
       );
-    });
-  });
+    expect(started()).toBe(false);
 
-  it("should validate manual entry fields", () => {
-    render(<TimeTracker />, { wrapper: TestWrapper });
-
-    expect(screen.getByLabelText("Add time entry")).toBeDisabled();
-  });
-
-  it("should display time entries", () => {
-    render(<TimeTracker entries={mockEntries} />, { wrapper: TestWrapper });
-
-    expect(screen.getByText("Fixed bug")).toBeInTheDocument();
-    expect(screen.getByText("Code review")).toBeInTheDocument();
-  });
-
-  it("should format entry duration", () => {
-    render(<TimeTracker entries={mockEntries} />, { wrapper: TestWrapper });
-
-    // Entry 1: 3600 seconds = 01:00:00
-    expect(screen.getByText("01:00:00")).toBeInTheDocument();
-    // Entry 2: 1800 seconds = 00:30:00
-    expect(screen.getByText("00:30:00")).toBeInTheDocument();
-  });
-
-  it("should show entry summary", () => {
-    render(<TimeTracker entries={mockEntries} />, { wrapper: TestWrapper });
-
-    expect(screen.getByText(/total time/i)).toBeInTheDocument();
-    expect(screen.getByText(/entries: 2/i)).toBeInTheDocument();
-  });
-
-  it("should calculate total time", () => {
-    render(<TimeTracker entries={mockEntries} />, { wrapper: TestWrapper });
-
-    // 3600 + 1800 = 5400 seconds = 01:30:00
-    expect(screen.getByText(/01:30:00/i)).toBeInTheDocument();
-  });
-
-  it("should show task association", () => {
-    render(<TimeTracker entries={mockEntries} />, { wrapper: TestWrapper });
-
-    expect(screen.getByText(/task: task-1/i)).toBeInTheDocument();
-  });
-
-  it("should show billable badge", () => {
-    render(<TimeTracker entries={mockEntries} />, { wrapper: TestWrapper });
-
-    expect(screen.getByLabelText("Billable")).toBeInTheDocument();
-  });
-
-  it("should handle editing time entry", async () => {
-    const user = userEvent.setup();
-    const onEdit = vi.fn().mockResolvedValue(undefined);
-
-    render(<TimeTracker entries={mockEntries} onEdit={onEdit} />, {
-      wrapper: TestWrapper,
-    });
-
-    const editButtons = screen.getAllByLabelText(/edit entry/i);
-    await user.click(editButtons[0]);
-
-    const editDescription = screen.getByLabelText("Edit description");
-    await user.clear(editDescription);
-    await user.type(editDescription, "Updated description");
-
-    const editDuration = screen.getByLabelText("Edit duration");
-    await user.clear(editDuration);
-    await user.type(editDuration, "2:00");
-
-    await user.click(screen.getByLabelText("Save edit"));
-
-    await waitFor(() => {
-      expect(onEdit).toHaveBeenCalledWith("entry-1", {
-        description: "Updated description",
-        duration: 7200, // 2 hours = 7200 seconds
-      });
-    });
-  });
-
-  it("should cancel editing", async () => {
-    const user = userEvent.setup();
-    const onEdit = vi.fn();
-
-    render(<TimeTracker entries={mockEntries} onEdit={onEdit} />, {
-      wrapper: TestWrapper,
-    });
-
-    const editButtons = screen.getAllByLabelText(/edit entry/i);
-    await user.click(editButtons[0]);
-    await user.click(screen.getByLabelText("Cancel edit"));
-
-    expect(onEdit).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText("Save edit")).not.toBeInTheDocument();
-  });
-
-  it("should handle deleting time entry", async () => {
-    const user = userEvent.setup();
-    const onDelete = vi.fn().mockResolvedValue(undefined);
-
-    render(<TimeTracker entries={mockEntries} onDelete={onDelete} />, {
-      wrapper: TestWrapper,
-    });
-
-    const deleteButtons = screen.getAllByLabelText(/delete entry/i);
-    await user.click(deleteButtons[0]);
-
-    expect(onDelete).toHaveBeenCalledWith("entry-1");
-  });
-
-  it("should show empty state when no entries", () => {
-    render(<TimeTracker entries={[]} />, { wrapper: TestWrapper });
-
-    expect(screen.getByText(/no time entries yet/i)).toBeInTheDocument();
-  });
-
-  it("should clear manual entry form after submission", async () => {
-    const user = userEvent.setup();
-    const onAdd = vi.fn().mockResolvedValue(undefined);
-
-    render(<TimeTracker onAdd={onAdd} />, { wrapper: TestWrapper });
-
-    const descriptionInput = screen.getByLabelText("Time entry description");
-    const durationInput = screen.getByLabelText("Duration (HH:MM format)");
-
-    await user.type(descriptionInput, "Meeting");
-    await user.type(durationInput, "1:00");
-    await user.click(screen.getByLabelText("Add time entry"));
-
-    await waitFor(() => {
-      expect(descriptionInput).toHaveValue("");
-      expect(durationInput).toHaveValue("");
-    });
-  });
-
-  it("should validate duration format", () => {
-    render(<TimeTracker />, { wrapper: TestWrapper });
-
-    const durationInput = screen.getByLabelText("Duration (HH:MM format)");
-    expect(durationInput).toHaveAttribute("pattern", "\\d{1,2}:\\d{2}");
-  });
-
-  it("should handle multiple entries", () => {
-    const manyEntries: TimeEntry[] = Array.from({ length: 10 }, (_, i) => ({
-      id: `entry-${i}`,
-      description: `Entry ${i}`,
-      duration: 3600,
-      date: "2024-01-01",
-    }));
-
-    render(<TimeTracker entries={manyEntries} />, { wrapper: TestWrapper });
-
-    expect(screen.getByText(/entries: 10/i)).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(10);
-  });
-
-  it("should display correct time format for hours calculation", () => {
-    const longEntry: TimeEntry[] = [
-      {
-        id: "entry-1",
-        description: "Long work",
-        duration: 14400, // 4 hours
-        date: "2024-01-01",
-      },
-    ];
-
-    render(<TimeTracker entries={longEntry} />, { wrapper: TestWrapper });
-
-    expect(screen.getByText(/4 hours/i)).toBeInTheDocument();
-  });
-
-  it("should be accessible", () => {
-    const startTime = new Date(Date.now() - 5000).toISOString();
-    render(
-      <TimeTracker
-        entries={mockEntries}
-        currentTimer={{ description: "Test", startTime }}
-      />,
-      { wrapper: TestWrapper },
+    await user.click(screen.getByRole("button", { name: /^switch/i }));
+    await waitFor(() => expect(started()).toBe(true));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Globex Audit", { selector: "strong" }),
+      ).toBeInTheDocument(),
     );
-
-    expect(screen.getByRole("timer")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toBeInTheDocument();
-    expect(screen.getByRole("list")).toBeInTheDocument();
   });
 
-  it("should handle timer with description", () => {
-    const startTime = new Date(Date.now() - 10000).toISOString();
-    render(
-      <TimeTracker
-        currentTimer={{ description: "Feature development", startTime }}
-      />,
-      { wrapper: TestWrapper },
+  it("cancelling the switch leaves the timer alone", async () => {
+    const user = userEvent.setup();
+    running = runningOn("ACME Rebuild", 60);
+    render(<TimeTracker />, { wrapper: withClient() });
+    await screen.findByText("ACME Rebuild", { selector: "strong" });
+    await pickProject(user, "Globex Audit");
+    await user.click(screen.getByRole("button", { name: /^start/i }));
+    await user.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(
+      screen.queryByText(/stop the timer running on/i),
+    ).not.toBeInTheDocument();
+    expect(
+      mockFetch.mock.calls.some((c) =>
+        urlOf(c[0]).includes("/time-entry/start"),
+      ),
+    ).toBe(false);
+  });
+
+  it("stops the timer and shows the stopped state", async () => {
+    const user = userEvent.setup();
+    running = runningOn("ACME Rebuild", 60);
+    render(<TimeTracker />, { wrapper: withClient() });
+    await screen.findByText("ACME Rebuild", { selector: "strong" });
+    await user.click(screen.getByRole("button", { name: /^stop/i }));
+    await waitFor(() =>
+      expect(screen.getByText(/no timer running/i)).toBeInTheDocument(),
     );
-
-    expect(screen.getByText(/feature development/i)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/timer stopped/i);
   });
 
-  it("should update elapsed time when timer is running", async () => {
-    vi.useFakeTimers();
-    const startTime = new Date(Date.now() - 5000).toISOString();
+  it("shows a start error through userMessage", async () => {
+    const user = userEvent.setup();
+    startError = {
+      status: 403,
+      message: "You cannot track time on this project",
+    };
+    render(<TimeTracker />, { wrapper: withClient() });
+    await pickProject(user, "ACME Rebuild");
+    await user.click(screen.getByRole("button", { name: /start/i }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/start the timer/i);
+    expect(alert).toHaveTextContent(/cannot track time on this project/i);
+    expect(alert).not.toHaveTextContent(/^Failed to/);
+  });
 
-    render(<TimeTracker currentTimer={{ description: "Test", startTime }} />, {
-      wrapper: TestWrapper,
-    });
+  it("compact variant still names the project and can stop", async () => {
+    running = runningOn("ACME Rebuild", 30);
+    render(<TimeTracker variant="compact" />, { wrapper: withClient() });
+    expect(
+      await screen.findByText("ACME Rebuild", { selector: "strong" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^stop/i })).toBeInTheDocument();
+  });
 
-    // Initially should show around 5 seconds
-    expect(screen.getByRole("timer")).toBeInTheDocument();
-
-    // Advance time by 5 more seconds
-    vi.advanceTimersByTime(5000);
-
-    // Timer should still be running
-    expect(screen.getByLabelText("Stop timer")).toBeInTheDocument();
-
-    vi.useRealTimers();
+  it("never shows a cost rate", async () => {
+    running = { ...runningOn("ACME Rebuild", 30), costRate: 4200 } as never;
+    render(<TimeTracker />, { wrapper: withClient() });
+    await screen.findByText("ACME Rebuild", { selector: "strong" });
+    expect(screen.queryByText(/cost/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/4200|42\.00/)).not.toBeInTheDocument();
   });
 });
