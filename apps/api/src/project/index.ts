@@ -57,6 +57,8 @@ import {
 import rbacMiddleware from "../middlewares/rbac";
 import {
   requireProjectPermission,
+  requireProjectAccess,
+  checkWorkspaceAccess,
   checkWorkspacePermission,
 } from "../middlewares/rbac";
 import { CachePresets, cacheMiddleware } from "../middlewares/cache-middleware";
@@ -130,6 +132,18 @@ const project = new Hono<{
     ),
     async (c) => {
       const q = c.req.valid("query");
+      // SECURITY: the workspace comes from the caller, so check they belong
+      // to it — otherwise anyone could list any workspace's projects.
+      const access = await checkWorkspaceAccess(
+        c.get("userEmail"),
+        q.workspaceId,
+      );
+      if (!access.allowed) {
+        return c.json(
+          access.body ?? { error: "Forbidden" },
+          access.status ?? 403,
+        );
+      }
       const {
         workspaceId,
         limit,
@@ -162,12 +176,24 @@ const project = new Hono<{
     zValidator("query", z.object({ workspaceId: z.string() })),
     async (c) => {
       const { workspaceId } = c.req.valid("query");
+      const access = await checkWorkspaceAccess(
+        c.get("userEmail"),
+        workspaceId,
+      );
+      if (!access.allowed) {
+        return c.json(
+          access.body ?? { error: "Forbidden" },
+          access.status ?? 403,
+        );
+      }
       const stats = await getWorkspaceProjectStats(workspaceId);
       return c.json(stats);
     },
   )
   .get(
     "/:projectId",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator("param", z.object({ projectId: z.string() })),
     zValidator("query", z.object({ workspaceId: z.string() })),
     async (c) => {
@@ -245,7 +271,10 @@ const project = new Hono<{
   )
   .post(
     "/:projectId/duplicate",
-    rbacMiddleware.canCreateProjects,
+    // SECURITY: scoped to the source project's workspace. duplicateProject
+    // only finds the source inside the body's workspaceId, so the copy can
+    // only land in a workspace where the caller holds canCreateProjects.
+    requireProjectPermission("canCreateProjects"),
     zValidator("param", z.object({ projectId: z.string() })),
     zValidator("json", z.object({ workspaceId: z.string() })),
     async (c) => {
@@ -336,7 +365,8 @@ const project = new Hono<{
   .delete(
     "/:projectId",
     RateLimitPresets.delete, // 🚦 Rate limit: 2 deletions per 15 minutes (already has built-in rate limit)
-    rbacMiddleware.canDeleteProjects,
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectPermission("canDeleteProjects"),
     zValidator("param", z.object({ projectId: z.string() })),
     async (c) => {
       const { projectId } = c.req.valid("param");
@@ -361,19 +391,23 @@ const project = new Hono<{
   .patch(
     "/:id/archive",
     RateLimitPresets.archive, // 🚦 Rate limit: 5 archive operations per 5 minutes
-    rbacMiddleware.canEditProjects,
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectPermission("canEditProjects", "id"),
     archiveProject,
   )
   .patch(
     "/:id/restore",
     RateLimitPresets.archive, // 🚦 Rate limit: 5 restore operations per 5 minutes
-    rbacMiddleware.canEditProjects,
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectPermission("canEditProjects", "id"),
     restoreProject,
   )
 
   // @epic-1.1-subtasks: Enhanced team management endpoints for Sarah's PM workflow
   .get(
     "/:projectId/members",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator("param", z.object({ projectId: z.string() })),
     async (c) => {
       const { projectId } = c.req.valid("param");
@@ -385,7 +419,7 @@ const project = new Hono<{
   )
   .post(
     "/:projectId/members",
-    rbacMiddleware.canManageProjectTeam,
+    requireProjectPermission("canManageProjectTeam"),
     zValidator("param", z.object({ projectId: z.string() })),
     zValidator(
       "json",
@@ -428,7 +462,7 @@ const project = new Hono<{
   )
   .put(
     "/:projectId/members/:memberEmail",
-    rbacMiddleware.canManageProjectTeam,
+    requireProjectPermission("canManageProjectTeam"),
     zValidator(
       "param",
       z.object({
@@ -460,7 +494,7 @@ const project = new Hono<{
   )
   .delete(
     "/:projectId/members/:memberEmail",
-    rbacMiddleware.canManageProjectTeam,
+    requireProjectPermission("canManageProjectTeam"),
     zValidator(
       "param",
       z.object({
@@ -480,6 +514,8 @@ const project = new Hono<{
   // @epic-3.1-dashboard: Project settings management for Jennifer's executive oversight
   .get(
     "/:projectId/settings/:category",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator(
       "param",
       z.object({
@@ -502,6 +538,8 @@ const project = new Hono<{
   )
   .put(
     "/:projectId/settings/:category",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator(
       "param",
       z.object({
@@ -539,6 +577,8 @@ const project = new Hono<{
   // @epic-1.1-subtasks: Status column management endpoints for Sarah's PM workflow
   .post(
     "/:projectId/status-columns",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator("param", z.object({ projectId: z.string() })),
     zValidator(
       "json",
@@ -570,6 +610,8 @@ const project = new Hono<{
   )
   .delete(
     "/:projectId/status-columns/:columnId",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator(
       "param",
       z.object({
@@ -590,7 +632,7 @@ const project = new Hono<{
   )
 
   // Fix position conflicts in project columns
-  .post("/:projectId/fix-positions", async (c) => {
+  .post("/:projectId/fix-positions", requireProjectAccess(), async (c) => {
     const { projectId } = c.req.param();
     const db = getDatabase();
 
@@ -628,6 +670,8 @@ const project = new Hono<{
   // Get all teams for a project
   .get(
     "/:projectId/teams",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator("param", z.object({ projectId: z.string() })),
     getProjectTeams,
   )
@@ -635,6 +679,8 @@ const project = new Hono<{
   // Create a new team
   .post(
     "/:projectId/teams",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator("param", z.object({ projectId: z.string() })),
     zValidator(
       "json",
@@ -651,6 +697,8 @@ const project = new Hono<{
   // Update team details
   .patch(
     "/:projectId/teams/:teamId",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator(
       "param",
       z.object({
@@ -673,6 +721,8 @@ const project = new Hono<{
   // Delete a team
   .delete(
     "/:projectId/teams/:teamId",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator(
       "param",
       z.object({
@@ -686,6 +736,8 @@ const project = new Hono<{
   // Add member to team
   .post(
     "/:projectId/teams/:teamId/members",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator(
       "param",
       z.object({
@@ -707,6 +759,8 @@ const project = new Hono<{
   // Remove member from team
   .delete(
     "/:projectId/teams/:teamId/members/:memberId",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator(
       "param",
       z.object({
@@ -721,6 +775,8 @@ const project = new Hono<{
   // Update member role
   .patch(
     "/:projectId/teams/:teamId/members/:memberId/role",
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator(
       "param",
       z.object({
@@ -876,6 +932,26 @@ const project = new Hono<{
     async (c) => {
       try {
         const payload = c.req.valid("json");
+
+        // SECURITY: this route had no authorization at all. Every target
+        // workspace must be one where the caller may create projects.
+        const workspaceIds = [
+          ...new Set(payload.projects.map((p) => p.workspaceId)),
+        ];
+        for (const workspaceId of workspaceIds) {
+          const permission = await checkWorkspacePermission(
+            c.get("userEmail"),
+            workspaceId,
+            "canCreateProjects",
+          );
+          if (!permission.allowed) {
+            return c.json(
+              permission.body ?? { error: "Forbidden" },
+              permission.status ?? 403,
+            );
+          }
+        }
+
         const result = await bulkCreateProjects(payload);
         return c.json(result);
       } catch (error) {
@@ -888,6 +964,9 @@ const project = new Hono<{
   // 🚀 PERFORMANCE: Unified Project Overview Endpoint (with Redis caching)
   .get(
     "/:id/overview",
+    // SECURITY: scoped to the project's own workspace, and placed before
+    // cacheMiddleware so a cached body is never served to an outsider.
+    requireProjectAccess("id"),
     zValidator("param", z.object({ id: z.string() })),
     zValidator(
       "query",
@@ -906,6 +985,8 @@ const project = new Hono<{
   .post(
     "/:projectId/export",
     RateLimitPresets.export, // 🚦 Rate limit: 1 export per minute per user
+    // SECURITY: scoped to the project's own workspace (see rbac.ts).
+    requireProjectAccess(),
     zValidator("param", z.object({ projectId: z.string() })),
     zValidator("query", z.object({ workspaceId: z.string() })),
     zValidator(

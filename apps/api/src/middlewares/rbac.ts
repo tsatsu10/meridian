@@ -571,11 +571,143 @@ export interface ProjectPermissionResult {
   userRole?: UserRole;
 }
 
-export async function checkProjectPermission(
+type ProjectAssignmentResolution =
+  | { kind: "denied"; result: ProjectPermissionResult }
+  | { kind: "demo-bypass" }
+  | {
+      kind: "member";
+      userId: string;
+      workspaceId: string;
+      assignment: typeof roleAssignmentTable.$inferSelect;
+    };
+
+/**
+ * The shared first half of every project-scoped check: authenticate, resolve
+ * the project's OWNING workspace, and find the caller's active role
+ * assignment in THAT workspace. Both checkProjectPermission and
+ * checkProjectAccess go through here so the scoping cannot drift apart.
+ */
+async function resolveProjectAssignment(
   userEmail: string | undefined,
   projectId: string,
-  permission: PermissionAction,
+): Promise<ProjectAssignmentResolution> {
+  const isDemoMode = process.env.DEMO_MODE === "true";
+  const adminEmail = process.env.ADMIN_EMAIL || "admin@meridian.app";
+  if (isDemoMode && userEmail === adminEmail) {
+    return { kind: "demo-bypass" };
+  }
+
+  if (!userEmail) {
+    return {
+      kind: "denied",
+      result: {
+        allowed: false,
+        status: 401,
+        body: { error: "Authentication required" },
+      },
+    };
+  }
+
+  const db = getDatabase();
+  const [currentUser] = await db
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.email, userEmail))
+    .limit(1);
+
+  if (!currentUser) {
+    return {
+      kind: "denied",
+      result: {
+        allowed: false,
+        status: 404,
+        body: { error: "User not found" },
+      },
+    };
+  }
+
+  // SECURITY: resolve the project's owning workspace and require the role
+  // assignment to be scoped to THAT workspace. Without this, "does the caller
+  // have any active role assignment anywhere with this permission" would let
+  // a role earned in one workspace authorize actions against a project in a
+  // completely different workspace.
+  const [project] = await db
+    .select({ workspaceId: projectTable.workspaceId })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+
+  if (!project) {
+    return {
+      kind: "denied",
+      result: {
+        allowed: false,
+        status: 404,
+        body: { error: "Project not found" },
+      },
+    };
+  }
+
+  const [assignment] = await db
+    .select()
+    .from(roleAssignmentTable)
+    .where(
+      and(
+        eq(roleAssignmentTable.userId, currentUser.id),
+        eq(roleAssignmentTable.isActive, true),
+        eq(roleAssignmentTable.workspaceId, project.workspaceId),
+      ),
+    )
+    .limit(1);
+
+  if (!assignment) {
+    return {
+      kind: "denied",
+      result: {
+        allowed: false,
+        status: 403,
+        body: { error: "No active role assignment found in this workspace" },
+      },
+    };
+  }
+
+  return {
+    kind: "member",
+    userId: currentUser.id,
+    workspaceId: project.workspaceId,
+    assignment,
+  };
+}
+
+/**
+ * Membership-only project check: the caller must hold an active role
+ * assignment in the workspace that OWNS the project. No specific permission
+ * is required. Used by project routes that previously had no RBAC gate at
+ * all, so that closing the cross-workspace hole does not also change what
+ * roles inside the project's own workspace may do.
+ */
+export async function checkProjectAccess(
+  userEmail: string | undefined,
+  projectId: string,
 ): Promise<ProjectPermissionResult> {
+  const resolved = await resolveProjectAssignment(userEmail, projectId);
+  if (resolved.kind === "denied") return resolved.result;
+  if (resolved.kind === "demo-bypass") return { allowed: true };
+  return {
+    allowed: true,
+    userId: resolved.userId,
+    userRole: resolved.assignment.role as UserRole,
+  };
+}
+
+/**
+ * Membership-only workspace check (see checkProjectAccess), for routes that
+ * name the workspace in the query or body rather than a project.
+ */
+export async function checkWorkspaceAccess(
+  userEmail: string | undefined,
+  workspaceId: string,
+): Promise<WorkspacePermissionResult> {
   const isDemoMode = process.env.DEMO_MODE === "true";
   const adminEmail = process.env.ADMIN_EMAIL || "admin@meridian.app";
   if (isDemoMode && userEmail === adminEmail) {
@@ -601,33 +733,14 @@ export async function checkProjectPermission(
     return { allowed: false, status: 404, body: { error: "User not found" } };
   }
 
-  // SECURITY: resolve the project's owning workspace and require the role
-  // assignment to be scoped to THAT workspace. Without this, "does the caller
-  // have any active role assignment anywhere with this permission" would let
-  // a role earned in one workspace authorize actions against a project in a
-  // completely different workspace.
-  const [project] = await db
-    .select({ workspaceId: projectTable.workspaceId })
-    .from(projectTable)
-    .where(eq(projectTable.id, projectId))
-    .limit(1);
-
-  if (!project) {
-    return {
-      allowed: false,
-      status: 404,
-      body: { error: "Project not found" },
-    };
-  }
-
   const [assignment] = await db
-    .select()
+    .select({ role: roleAssignmentTable.role })
     .from(roleAssignmentTable)
     .where(
       and(
         eq(roleAssignmentTable.userId, currentUser.id),
         eq(roleAssignmentTable.isActive, true),
-        eq(roleAssignmentTable.workspaceId, project.workspaceId),
+        eq(roleAssignmentTable.workspaceId, workspaceId),
       ),
     )
     .limit(1);
@@ -640,6 +753,59 @@ export async function checkProjectPermission(
     };
   }
 
+  return {
+    allowed: true,
+    userId: currentUser.id,
+    userRole: assignment.role as UserRole,
+  };
+}
+
+/**
+ * Middleware form of checkProjectAccess.
+ */
+export function requireProjectAccess(projectIdParam = "projectId") {
+  return createMiddleware(async (c, next) => {
+    try {
+      const projectId = c.req.param(projectIdParam);
+      if (!projectId) {
+        return c.json(
+          { error: "Authentication and project context required" },
+          401,
+        );
+      }
+
+      const result = await checkProjectAccess(c.get("userEmail"), projectId);
+      if (!result.allowed) {
+        return c.json(
+          result.body ?? { error: "Forbidden" },
+          result.status ?? 403,
+        );
+      }
+
+      if (result.userRole) c.set("userRole", result.userRole);
+      if (result.userId) c.set("userId", result.userId);
+      c.set("projectId", projectId);
+
+      await next();
+    } catch (error) {
+      logger.error("Project access middleware error:", error);
+      return c.json({ error: "Project access check failed" }, 500);
+    }
+  });
+}
+
+export async function checkProjectPermission(
+  userEmail: string | undefined,
+  projectId: string,
+  permission: PermissionAction,
+): Promise<ProjectPermissionResult> {
+  const resolved = await resolveProjectAssignment(userEmail, projectId);
+  if (resolved.kind === "denied") return resolved.result;
+  if (resolved.kind === "demo-bypass") return { allowed: true };
+
+  const { assignment, userId: currentUserId } = resolved;
+  const project = { workspaceId: resolved.workspaceId };
+  const currentUser = { id: currentUserId };
   const userRole = assignment.role as UserRole;
   // The assignment was selected with
   // eq(roleAssignmentTable.workspaceId, project.workspaceId), so this is the
