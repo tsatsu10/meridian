@@ -56,6 +56,9 @@ const WORKSPACE_SETTINGS_ROLES = new Set([
   "manager",
 ]);
 
+export const MIN_PLAUSIBLE_DAY_SECONDS = 3600;
+export const MAX_PLAUSIBLE_DAY_SECONDS = 86400;
+
 export interface UpdateWorkspaceSettingsInput {
   // Basic Info
   name?: string;
@@ -81,6 +84,7 @@ export interface UpdateWorkspaceSettingsInput {
   workingHoursStart?: string;
   workingHoursEnd?: string;
   timezone?: string;
+  plausibleDaySeconds?: number;
   dateFormat?: string;
   timeFormat?: "12h" | "24h";
 
@@ -170,6 +174,27 @@ export default async function updateWorkspaceSettings(
       ]);
     }
     basicUpdates.timezone = updates.timezone;
+  }
+
+  // Real column, read by the timer-stop logic: a stopped timer longer than
+  // this is flagged needs-review and held out of billable value. Bounded to
+  // 1h..24h: below an hour every ordinary session would be flagged, and above
+  // a day the flag could never fire.
+  if (updates.plausibleDaySeconds !== undefined) {
+    const seconds = updates.plausibleDaySeconds;
+    if (
+      !Number.isInteger(seconds) ||
+      seconds < MIN_PLAUSIBLE_DAY_SECONDS ||
+      seconds > MAX_PLAUSIBLE_DAY_SECONDS
+    ) {
+      throw new ValidationError("Invalid plausible day", undefined, [
+        {
+          field: "plausibleDaySeconds",
+          message: `Must be a whole number of seconds between ${MIN_PLAUSIBLE_DAY_SECONDS} (1 hour) and ${MAX_PLAUSIBLE_DAY_SECONDS} (24 hours)`,
+        },
+      ]);
+    }
+    basicUpdates.plausibleDaySeconds = seconds;
   }
 
   // Everything else goes to settings JSONB

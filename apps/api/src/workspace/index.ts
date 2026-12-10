@@ -307,6 +307,8 @@ workspace.patch(
         .regex(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/)
         .optional(),
       timezone: z.string().optional(),
+      // Range is enforced in the controller so the 400 carries a field error.
+      plausibleDaySeconds: z.number().optional(),
       dateFormat: z.string().optional(),
       timeFormat: z.enum(["12h", "24h"]).optional(),
       enableAutomation: z.boolean().optional(),

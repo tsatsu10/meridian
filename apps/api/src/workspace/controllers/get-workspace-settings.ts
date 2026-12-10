@@ -50,6 +50,7 @@ export interface WorkspaceSettings {
   workingHoursStart: string; // '09:00'
   workingHoursEnd: string; // '17:00'
   timezone: string;
+  plausibleDaySeconds: number;
   dateFormat: string;
   timeFormat: "12h" | "24h";
 
@@ -156,5 +157,6 @@ export default async function getWorkspaceSettings(
     // The column is the source of truth; any legacy settings.timezone is
     // ignored so the page always shows the zone the billing logic uses.
     timezone: workspace.workspace.timezone,
+    plausibleDaySeconds: workspace.workspace.plausibleDaySeconds,
   };
 }
