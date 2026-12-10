@@ -769,6 +769,16 @@ it("refuses to void a draft - drafts are deleted", async () => { /* ... */ });
 
 Project 1 wrote `countInvoicesForClient` returning `0`, deliberately, so the rule existed and was tested before the table it guards. **Left as-is it is permanently inert.**
 
+> **Amended after the Project 1 final review (F12). These notes override the code below where they differ.**
+>
+> 1. **Real call shape.** `updateClient` is `updateClient(existing: Client, patch: UpdateClientInput)`: the first argument is the loaded client *row*, not its id (`apps/api/src/clients/controllers/update-client.ts`). The guard compares against `existing.currency`, never a value the request supplied. Either load the row first (`const [existing] = await db.select().from(clientTable).where(eq(clientTable.id, clientId))`, then `updateClient(existing, { currency: "EUR" })`), or, better, drive it over HTTP with `PATCH /api/clients/:id` as `currency-freeze.integration.test.ts` already does. That suite mocks `../lib/currency-guard` but delegates to the real `assertCurrencyChangeAllowed` by default (`vi.importActual`), so the real seam runs.
+> 2. **The guard also refuses on engagement amounts (F2).** `assertCurrencyChangeAllowed` takes `Partial<{ countInvoicesForClient, countEngagementsWithAmounts }>` deps, and refuses (409) when any engagement of the client, archived included, has a non-null `budgetAmount` or `defaultBillRate`. Invoices are checked first, so an invoiced client gets the "already been invoiced" message. Consequence for the tests below: a draft invoice needs an engagement with an amount, so "still allows a change for a client with only drafts" is now refused by the engagement-amount rule. Either clear the engagement's amounts in that test (then the draft is the only thing left to check), or restate it as "a draft does not count in `countInvoicesForClient`" and assert on the count instead.
+> 3. **Add an "atomic guard + write" step.** Project 1's guard is read-check-write: it counts, then `updateClient` writes, with nothing holding the row in between (Task 6 race, deferred to here). Once invoices exist, an invoice issued between the count and the write leaves an invoiced client with a changed currency. Close it in this task, in one of two ways:
+>    - **Conditional write:** `UPDATE clients SET currency = $to, updated_at = now() WHERE id = $id AND currency = $from AND NOT EXISTS (SELECT 1 FROM invoices WHERE client_id = $id AND status IN ('issued','paid','void')) AND NOT EXISTS (SELECT 1 FROM engagements WHERE client_id = $id AND (budget_amount IS NOT NULL OR default_bill_rate IS NOT NULL)) RETURNING *`. Zero rows means something changed underneath: re-run the guard to produce the right 409 (or a "reload and try again" 409 if the currency itself moved).
+>    - **Row lock:** in one transaction, `SELECT ... FROM clients WHERE id = $id FOR UPDATE`, then run both counts and the update inside it. Invoice issue (Task 5) must take the same lock on the client row (`FOR SHARE` is enough) before inserting, or the lock protects only one side.
+>
+>    Add a test that issues an invoice between the guard's count and the write (inject a `countInvoicesForClient` that returns 0 and then issues one) and asserts the currency is unchanged.
+
 - [ ] **Step 1: Write the failing test**
 
 ```typescript
