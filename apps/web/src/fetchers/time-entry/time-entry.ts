@@ -2,6 +2,7 @@ import { ApiError, apiRequest, buildQuery } from "@/lib/api-request";
 import type {
   LogTimeInput,
   StartTimerInput,
+  TimeEntryContext,
   TimeEntryDto,
   TimeEntryWithProject,
   UnbilledGroupBy,
@@ -61,5 +62,12 @@ export function getUnbilledValue(
 ) {
   return apiRequest<UnbilledRow[]>(
     `/time-entry/unbilled${buildQuery({ workspaceId, groupBy })}`,
+  );
+}
+
+/** Readable by anyone who can track time, unlike the workspace settings. */
+export function getTimeEntryContext(workspaceId: string) {
+  return apiRequest<TimeEntryContext>(
+    `/time-entry/context${buildQuery({ workspaceId })}`,
   );
 }

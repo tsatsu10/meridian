@@ -37,7 +37,8 @@ export function LogTimeForm({
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
 
-  const { timezone } = useWorkspaceTimezone();
+  const tz = useWorkspaceTimezone();
+  const timezone = tz.timezone;
   const { projects } = useProjectOptions();
   const logTime = useLogTime();
 
@@ -54,7 +55,8 @@ export function LogTimeForm({
 
   const { tasks } = useProjectTaskOptions(projectId);
 
-  const day = dayOverride ?? workspaceDay(new Date(), timezone);
+  const day =
+    dayOverride ?? (timezone ? workspaceDay(new Date(), timezone) : "");
   const project = projects.find((p) => p.id === projectId);
   const projectKnown = !!project;
   const internal = projectKnown && !project.engagementId;
@@ -73,6 +75,7 @@ export function LogTimeForm({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     logTime.reset();
+    if (!timezone) return;
     const seconds = parseHours(duration);
     if (seconds === null) {
       setDurationProblem("Enter hours like 2.5 or 2:30.");
@@ -201,12 +204,13 @@ export function LogTimeForm({
 
         <div className="flex flex-col gap-1">
           <label htmlFor={id("date")} className="text-sm font-medium">
-            Date (workspace time, {timezone})
+            Date (workspace time{timezone ? `, ${timezone}` : ""})
           </label>
           <Input
             id={id("date")}
             type="date"
             required
+            disabled={!timezone}
             value={day}
             onChange={(e) => setDayOverride(e.target.value)}
             {...err("on", "date")}
@@ -254,13 +258,27 @@ export function LogTimeForm({
         {errorText("isBillable", "billable")}
       </div>
 
+      {tz.isLoading && (
+        <p className="text-sm text-muted-foreground">
+          Loading the workspace timezone
+        </p>
+      )}
+      {tz.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {userMessage(tz.error, "load your workspace timezone")}
+        </p>
+      )}
+
       {unattributed && (
         <p role="alert" className="text-sm text-destructive">
           {unattributed}
         </p>
       )}
 
-      <Button type="submit" disabled={!projectId || logTime.isPending}>
+      <Button
+        type="submit"
+        disabled={!projectId || !timezone || logTime.isPending}
+      >
         Log time
       </Button>
     </form>

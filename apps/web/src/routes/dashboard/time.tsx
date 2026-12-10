@@ -27,18 +27,26 @@ function weekLabel(start: string): string {
 }
 
 function TimeEntries({ canLog }: { canLog: boolean }) {
-  const { timezone } = useWorkspaceTimezone();
+  const tz = useWorkspaceTimezone();
+  const { timezone } = tz;
   const [offsetWeeks, setOffsetWeeks] = useState(0);
-  const thisWeek = weekStart(workspaceDay(new Date(), timezone));
-  const start = addDays(thisWeek, offsetWeeks * 7);
-  const { from, to } = weekBounds(start, timezone);
+  const thisWeek = timezone
+    ? weekStart(workspaceDay(new Date(), timezone))
+    : "";
+  const start = thisWeek ? addDays(thisWeek, offsetWeeks * 7) : "";
+  // Empty bounds keep the query disabled until the zone is known: asking with
+  // UTC bounds would fetch the wrong week and then refetch.
+  const { from, to } =
+    timezone && start ? weekBounds(start, timezone) : { from: "", to: "" };
   const entries = useTimeEntries(from, to);
 
   return (
     <section aria-labelledby="time-entries-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="time-entries-heading" className="text-lg font-semibold">
-          {offsetWeeks === 0 ? "This week" : "Week of"} · {weekLabel(start)}
+          {start
+            ? `${offsetWeeks === 0 ? "This week" : "Week of"} · ${weekLabel(start)}`
+            : "Time entries"}
         </h2>
         <div className="flex gap-2">
           <Button
@@ -60,7 +68,13 @@ function TimeEntries({ canLog }: { canLog: boolean }) {
           </Button>
         </div>
       </div>
-      {entries.isError ? (
+      {tz.isError ? (
+        <p role="alert" className="text-destructive">
+          {userMessage(tz.error, "load your workspace timezone")}
+        </p>
+      ) : !timezone ? (
+        <p className="text-muted-foreground">Loading the workspace timezone</p>
+      ) : entries.isError ? (
         <p role="alert" className="text-destructive">
           {userMessage(entries.error, "load your time entries")}
         </p>

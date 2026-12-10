@@ -41,7 +41,10 @@ function renderPage() {
   );
 }
 
+let contextResponse: () => Promise<unknown>;
+
 beforeEach(() => {
+  contextResponse = async () => res({ timezone: "UTC" });
   mockFetch.mockReset();
   granted = [];
   useWorkspaceStore.setState({
@@ -51,7 +54,7 @@ beforeEach(() => {
     const url = String(input);
     if (url.includes("/time-entry/running")) return res(null);
     if (url.includes("/time-entry?")) return res([]);
-    if (url.includes("/settings")) return res({ timezone: "UTC" });
+    if (url.includes("/time-entry/context")) return contextResponse();
     if (url.includes("/project")) return res({ projects: [], pagination: {} });
     return res({}, 404);
   });
@@ -79,5 +82,34 @@ describe("Time page", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByText(/log your first hour/i)).not.toBeInTheDocument();
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("asks for no entries until the workspace timezone is known", async () => {
+    granted = ["canTrackTime"];
+    contextResponse = () => new Promise(() => {});
+    renderPage();
+    expect(
+      await screen.findAllByText(/loading the workspace timezone/i),
+    ).not.toHaveLength(0);
+    expect(
+      mockFetch.mock.calls.some((c) => String(c[0]).includes("/time-entry?")),
+    ).toBe(false);
+  });
+
+  it("shows an error, and fetches no entries, when the timezone fails", async () => {
+    granted = ["canTrackTime"];
+    contextResponse = async () =>
+      res({ error: { message: "Workspace not found" } }, 404);
+    renderPage();
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("alert")
+          .some((a) => /workspace timezone/i.test(a.textContent ?? "")),
+      ).toBe(true),
+    );
+    expect(
+      mockFetch.mock.calls.some((c) => String(c[0]).includes("/time-entry?")),
+    ).toBe(false);
   });
 });

@@ -141,6 +141,42 @@ export async function authorizeProject(
   return { workspaceId, role: assignment.role };
 }
 
+/**
+ * Workspace-level time-tracking gate (no project involved): the caller needs
+ * an active assignment in the workspace (else 404, never confirming the
+ * workspace exists) whose role, with any workspace-scoped custom override,
+ * grants canTrackTime (else 403). Same assignment and override rules as
+ * authorizeProject.
+ */
+export async function authorizeWorkspaceTracking(
+  userEmail: string | undefined,
+  workspaceId: string,
+): Promise<void> {
+  if (!userEmail) throw new UnauthorizedError();
+  const [user] = await getDatabase()
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.email, userEmail))
+    .limit(1);
+  if (!user) throw new UnauthorizedError();
+  const assignment = await currentAssignment(user.id, workspaceId);
+  if (!assignment) throw new NotFoundError("Workspace");
+  const granted =
+    (await resolveRolePermissions(assignment.role, workspaceId))[TRACK_TIME] ===
+    true;
+  const allowed = await applyCustomPermissionOverride(
+    user.id,
+    TRACK_TIME,
+    granted,
+    { workspaceId },
+  );
+  if (!allowed) {
+    throw new ForbiddenError(
+      "You do not have permission to track time in this workspace.",
+    );
+  }
+}
+
 /** costRate is payroll: shown only to a caller who can manage clients. */
 async function maySeeCost(
   userEmail: string | undefined,

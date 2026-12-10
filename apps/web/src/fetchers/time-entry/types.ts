@@ -53,3 +53,9 @@ export type UnbilledRow = {
   /** Minor units. */
   amount: number;
 };
+
+export type TimeEntryContext = {
+  /** IANA zone that decides which calendar day an entry belongs to. */
+  timezone: string;
+  plausibleDaySeconds: number;
+};

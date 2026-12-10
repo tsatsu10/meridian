@@ -9,7 +9,7 @@ import {
 } from "../clients/lib/authorize";
 import { idParamSchema, rejectInvalid } from "../clients/lib/validation";
 import { getDatabase } from "../database/connection";
-import { taskTable, userTable } from "../database/schema";
+import { taskTable, userTable, workspaceTable } from "../database/schema";
 import { NotFoundError, UnauthorizedError } from "../utils/errors";
 import confirmEntry from "./controllers/confirm-entry";
 import getRunningTimer from "./controllers/get-running-timer";
@@ -20,7 +20,11 @@ import listTimeEntries from "./controllers/list-time-entries";
 import logTime from "./controllers/log-time";
 import startTimer from "./controllers/start-timer";
 import stopTimer from "./controllers/stop-timer";
-import { authorizeProject, presentEntry } from "./lib/access";
+import {
+  authorizeProject,
+  authorizeWorkspaceTracking,
+  presentEntry,
+} from "./lib/access";
 
 /**
  * Deliberately no startTime, endTime or duration: the server's clock decides
@@ -50,6 +54,10 @@ const listSchema = z.object({
 const unbilledSchema = z.object({
   workspaceId: z.string().min(1, "workspaceId is required."),
   groupBy: z.enum(["client", "engagement", "person"]),
+});
+
+const contextSchema = z.object({
+  workspaceId: z.string().min(1, "workspaceId is required."),
 });
 
 async function callerId(userEmail: string | undefined): Promise<string> {
@@ -128,6 +136,24 @@ const timeEntry = new Hono<{
       ),
     );
   })
+  .get(
+    "/context",
+    zValidator("query", contextSchema, rejectInvalid),
+    async (c) => {
+      const { workspaceId } = c.req.valid("query");
+      await authorizeWorkspaceTracking(c.get("userEmail"), workspaceId);
+      const [workspace] = await getDatabase()
+        .select({
+          timezone: workspaceTable.timezone,
+          plausibleDaySeconds: workspaceTable.plausibleDaySeconds,
+        })
+        .from(workspaceTable)
+        .where(eq(workspaceTable.id, workspaceId))
+        .limit(1);
+      if (!workspace) throw new NotFoundError("Workspace");
+      return c.json(workspace);
+    },
+  )
   .get(
     "/task/:taskId",
     zValidator("param", z.object({ taskId: z.string().min(1) }), rejectInvalid),

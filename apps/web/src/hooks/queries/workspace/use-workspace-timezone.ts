@@ -1,24 +1,34 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/api-request";
+import { timeEntryKeys } from "@/fetchers/time-entry/keys";
+import { getTimeEntryContext } from "@/fetchers/time-entry/time-entry";
 import useWorkspaceStore from "@/store/workspace";
 
 /**
- * The workspace's IANA timezone. Shares the settings page's query key, so both
- * read one cached response. Falls back to UTC until it loads (the workspace
- * default), never to the browser's zone.
+ * The workspace's IANA timezone, from the time-entry context endpoint (open to
+ * every role that can track time; the settings endpoint is not).
+ *
+ * `timezone` is null until it is known. There is deliberately no fallback:
+ * the workspace day is a billing field, so callers must wait (or show the
+ * error) rather than guess UTC or the browser's zone.
  */
-function useWorkspaceTimezone(): { timezone: string; isLoading: boolean } {
+function useWorkspaceTimezone(): {
+  timezone: string | null;
+  isLoading: boolean;
+  isError: boolean;
+  error: unknown;
+} {
   const workspaceId = useWorkspaceStore((s) => s.workspace?.id);
   const query = useQuery({
-    queryKey: ["workspace-settings", workspaceId],
-    queryFn: () =>
-      apiRequest<{ timezone?: string }>(`/workspaces/${workspaceId}/settings`),
+    queryKey: timeEntryKeys.context(workspaceId ?? ""),
+    queryFn: () => getTimeEntryContext(workspaceId ?? ""),
     enabled: !!workspaceId,
     staleTime: 5 * 60_000,
   });
   return {
-    timezone: query.data?.timezone || "UTC",
+    timezone: query.data?.timezone ?? null,
     isLoading: !!workspaceId && query.isPending,
+    isError: query.isError,
+    error: query.error,
   };
 }
 

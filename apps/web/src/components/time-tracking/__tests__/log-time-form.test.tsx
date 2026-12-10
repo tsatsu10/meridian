@@ -14,6 +14,7 @@ const PROJECTS = [
   { id: "p-internal", name: "Internal Tooling", engagementId: null },
 ];
 
+let contextResponse: () => Promise<unknown>;
 let logResponse: { status: number; body: unknown };
 
 const res = (body: unknown, status = 200) => ({
@@ -35,6 +36,8 @@ function wrapper() {
 beforeEach(() => {
   mockFetch.mockReset();
   logResponse = { status: 201, body: { id: "te-9" } };
+  contextResponse = async () =>
+    res({ timezone: "UTC", plausibleDaySeconds: 43200 });
   useWorkspaceStore.setState({
     workspace: { id: "ws-1", name: "Acme" } as never,
   });
@@ -43,9 +46,7 @@ beforeEach(() => {
     if (url.includes("/time-entry/log")) {
       return res(logResponse.body, logResponse.status);
     }
-    if (url.includes("/workspaces/ws-1/settings")) {
-      return res({ timezone: "UTC" });
-    }
+    if (url.includes("/time-entry/context")) return contextResponse();
     if (url.includes("/task/tasks/")) {
       return res({
         columns: [{ id: "todo", tasks: [{ id: "t-1", title: "Wireframes" }] }],
@@ -169,5 +170,31 @@ describe("LogTimeForm", () => {
       "aria-invalid",
       "true",
     );
+  });
+
+  it("keeps date and submit disabled until the workspace timezone is known", async () => {
+    contextResponse = () => new Promise(() => {});
+    const user = userEvent.setup();
+    render(<LogTimeForm projectId="p-acme" />, { wrapper: wrapper() });
+    await waitForProjects();
+    await user.type(screen.getByLabelText(/^duration/i), "2");
+    expect(screen.getByLabelText(/^date/i)).toBeDisabled();
+    expect(screen.getByLabelText(/^date/i)).toHaveValue("");
+    expect(screen.getByRole("button", { name: /log time/i })).toBeDisabled();
+    expect(
+      screen.getByText(/loading the workspace timezone/i),
+    ).toBeInTheDocument();
+  });
+
+  it("says so, and still will not submit, when the timezone fails to load", async () => {
+    contextResponse = async () =>
+      res({ error: { message: "Workspace not found" } }, 404);
+    render(<LogTimeForm projectId="p-acme" />, { wrapper: wrapper() });
+    await waitForProjects();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /workspace timezone/i,
+    );
+    expect(screen.getByRole("button", { name: /log time/i })).toBeDisabled();
+    expect(screen.getByLabelText(/^date/i)).toBeDisabled();
   });
 });
