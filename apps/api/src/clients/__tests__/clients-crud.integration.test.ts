@@ -18,56 +18,33 @@
  * (pinned test DB, fall back to .env), so a missing database is visible as a
  * skip rather than a silent pass-through.
  */
-import { sha256 } from "@oslojs/crypto/sha2";
-import { encodeHexLowerCase } from "@oslojs/encoding";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getDatabase, initializeDatabase } from "../../database/connection";
+import { getDatabase } from "../../database/connection";
 import {
   clientTable,
   engagementTable,
-  roleAssignmentTable,
-  sessionTable,
   userTable,
   workspaceTable,
 } from "../../database/schema";
-
-async function connect(): Promise<boolean> {
-  if (
-    await initializeDatabase()
-      .then(() => true)
-      .catch(() => false)
-  ) {
-    return true;
-  }
-  const { config } = await import("dotenv");
-  const fallback = config({ path: "./.env" }).parsed?.DATABASE_URL;
-  if (!fallback) return false;
-  process.env.DATABASE_URL = fallback;
-  return initializeDatabase()
-    .then(() => true)
-    .catch(() => false);
-}
+import {
+  assignRole,
+  bootApp,
+  connect,
+  cookie,
+  createUser,
+  createWorkspace,
+  type TestApp,
+} from "./harness";
 
 const dbAvailable = await connect();
 
 const RUN = `${Date.now()}`;
-const emails = {
-  manager: `clients-manager-${RUN}@example.invalid`,
-  member: `clients-member-${RUN}@example.invalid`,
-  otherOwner: `clients-other-${RUN}@example.invalid`,
-};
+const emails = { manager: "", member: "", otherOwner: "" };
 
 describe.skipIf(!dbAvailable)("clients CRUD (integration)", () => {
-  type App = {
-    request: (path: string, init?: RequestInit) => Promise<Response>;
-  };
-  let app: App;
-  const tokens: Record<keyof typeof emails, string> = {
-    manager: `tok-manager-${RUN}`,
-    member: `tok-member-${RUN}`,
-    otherOwner: `tok-other-${RUN}`,
-  };
+  let app: TestApp;
+  const tokens = {} as Record<keyof typeof emails, string>;
   const userIds = {} as Record<keyof typeof emails, string>;
   let workspaceId = "";
   let otherWorkspaceId = "";
@@ -81,7 +58,7 @@ describe.skipIf(!dbAvailable)("clients CRUD (integration)", () => {
     return app.request(path, {
       method: init.method ?? "GET",
       headers: {
-        Cookie: `session=${tokens[as]}`,
+        ...cookie(tokens[as]),
         ...(init.body ? { "Content-Type": "application/json" } : {}),
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
@@ -100,53 +77,27 @@ describe.skipIf(!dbAvailable)("clients CRUD (integration)", () => {
   };
 
   beforeAll(async () => {
-    // DEMO_MODE + the admin email short-circuit RBAC; pin it off so a
-    // developer's .env cannot make these assertions vacuous.
-    process.env.DEMO_MODE = "false";
-    process.env.ALLOW_DEMO_AUTH_BYPASS = "false";
-    // Importing the app boots its HTTP server. A fixed port makes two
-    // app-importing test files collide (EADDRINUSE -> process.exit), so
-    // each file takes its own.
-    process.env.API_PORT = String(20_000 + Math.floor(Math.random() * 20_000));
-    app = (await import("../../index")).default as unknown as App;
+    app = await bootApp();
+
+    for (const key of Object.keys(emails) as (keyof typeof emails)[]) {
+      const user = await createUser(`clients-${key}`, RUN);
+      userIds[key] = user.id;
+      tokens[key] = user.token;
+    }
+    workspaceId = await createWorkspace(userIds.manager, `Clients WS ${RUN}`);
+    otherWorkspaceId = await createWorkspace(
+      userIds.otherOwner,
+      `Clients Other WS ${RUN}`,
+    );
+    await assignRole(userIds.manager, "workspace-manager", workspaceId);
+    await assignRole(userIds.member, "member", workspaceId);
+    await assignRole(
+      userIds.otherOwner,
+      "workspace-manager",
+      otherWorkspaceId,
+    );
 
     const db = getDatabase();
-    for (const key of Object.keys(emails) as (keyof typeof emails)[]) {
-      const [user] = await db
-        .insert(userTable)
-        .values({ email: emails[key], name: key, password: "not-a-hash" })
-        .returning();
-      if (!user) throw new Error(`fixture user ${key} not created`);
-      userIds[key] = user.id;
-      await db.insert(sessionTable).values({
-        id: encodeHexLowerCase(sha256(new TextEncoder().encode(tokens[key]))),
-        userId: user.id,
-        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-      });
-    }
-
-    const [ws] = await db
-      .insert(workspaceTable)
-      .values({ name: `Clients WS ${RUN}`, ownerId: userIds.manager })
-      .returning();
-    const [otherWs] = await db
-      .insert(workspaceTable)
-      .values({ name: `Clients Other WS ${RUN}`, ownerId: userIds.otherOwner })
-      .returning();
-    if (!ws || !otherWs) throw new Error("fixture workspaces not created");
-    workspaceId = ws.id;
-    otherWorkspaceId = otherWs.id;
-
-    await db.insert(roleAssignmentTable).values([
-      { userId: userIds.manager, role: "workspace-manager", workspaceId },
-      { userId: userIds.member, role: "member", workspaceId },
-      {
-        userId: userIds.otherOwner,
-        role: "workspace-manager",
-        workspaceId: otherWorkspaceId,
-      },
-    ]);
-
     const [otherClient] = await db
       .insert(clientTable)
       .values({

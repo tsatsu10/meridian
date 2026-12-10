@@ -4,8 +4,6 @@
  * be forced before `invoices` exists (Project 3); the guard's own rule is
  * covered by currency-guard.test.ts.
  */
-import { sha256 } from "@oslojs/crypto/sha2";
-import { encodeHexLowerCase } from "@oslojs/encoding";
 import { eq, inArray } from "drizzle-orm";
 import {
   afterAll,
@@ -16,15 +14,22 @@ import {
   it,
   vi,
 } from "vitest";
-import { getDatabase, initializeDatabase } from "../../database/connection";
+import { getDatabase } from "../../database/connection";
 import {
   clientTable,
-  roleAssignmentTable,
-  sessionTable,
   userTable,
   workspaceTable,
 } from "../../database/schema";
 import { ConflictError } from "../../utils/errors";
+import {
+  assignRole,
+  bootApp,
+  connect,
+  cookie,
+  createUser,
+  createWorkspace,
+  type TestApp,
+} from "./harness";
 
 const FROZEN_MESSAGE =
   "This client has already been invoiced, so their currency cannot be changed. Create a separate client if they now bill in a different currency.";
@@ -32,36 +37,15 @@ const FROZEN_MESSAGE =
 const assertCurrencyChangeAllowed = vi.hoisted(() => vi.fn());
 vi.mock("../lib/currency-guard", () => ({ assertCurrencyChangeAllowed }));
 
-async function connect(): Promise<boolean> {
-  if (
-    await initializeDatabase()
-      .then(() => true)
-      .catch(() => false)
-  ) {
-    return true;
-  }
-  const { config } = await import("dotenv");
-  const fallback = config({ path: "./.env" }).parsed?.DATABASE_URL;
-  if (!fallback) return false;
-  process.env.DATABASE_URL = fallback;
-  return initializeDatabase()
-    .then(() => true)
-    .catch(() => false);
-}
-
 const dbAvailable = await connect();
 
 const RUN = `${Date.now()}`;
-const email = `currency-freeze-${RUN}@example.invalid`;
-const token = `tok-currency-freeze-${RUN}`;
 
 describe.skipIf(!dbAvailable)(
   "client currency freeze wiring (integration)",
   () => {
-    type App = {
-      request: (path: string, init?: RequestInit) => Promise<Response>;
-    };
-    let app: App;
+    let app: TestApp;
+    let token = "";
     let userId = "";
     let workspaceId = "";
     let clientId = "";
@@ -70,7 +54,7 @@ describe.skipIf(!dbAvailable)(
       app.request(`/api/clients/${clientId}`, {
         method: "PATCH",
         headers: {
-          Cookie: `session=${token}`,
+          ...cookie(token),
           "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
@@ -85,37 +69,13 @@ describe.skipIf(!dbAvailable)(
       )[0]?.currency;
 
     beforeAll(async () => {
-      process.env.DEMO_MODE = "false";
-      process.env.ALLOW_DEMO_AUTH_BYPASS = "false";
-      // Importing the app boots its HTTP server. A fixed port makes two
-      // app-importing test files collide (EADDRINUSE -> process.exit), so
-      // each file takes its own.
-      process.env.API_PORT = String(
-        20_000 + Math.floor(Math.random() * 20_000),
-      );
-      app = (await import("../../index")).default as unknown as App;
-
-      const db = getDatabase();
-      const [user] = await db
-        .insert(userTable)
-        .values({ email, name: "manager", password: "not-a-hash" })
-        .returning();
-      if (!user) throw new Error("fixture user not created");
+      app = await bootApp();
+      const user = await createUser("currency-freeze", RUN);
       userId = user.id;
-      await db.insert(sessionTable).values({
-        id: encodeHexLowerCase(sha256(new TextEncoder().encode(token))),
-        userId,
-        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-      });
-      const [ws] = await db
-        .insert(workspaceTable)
-        .values({ name: `Currency WS ${RUN}`, ownerId: userId })
-        .returning();
-      if (!ws) throw new Error("fixture workspace not created");
-      workspaceId = ws.id;
-      await db
-        .insert(roleAssignmentTable)
-        .values({ userId, role: "workspace-manager", workspaceId });
+      token = user.token;
+      workspaceId = await createWorkspace(userId, `Currency WS ${RUN}`);
+      await assignRole(userId, "workspace-manager", workspaceId);
+      const db = getDatabase();
       const [client] = await db
         .insert(clientTable)
         .values({ workspaceId, name: "Frozen Co", currency: "GBP" })
