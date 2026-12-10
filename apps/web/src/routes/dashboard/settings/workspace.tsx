@@ -60,6 +60,7 @@ import { API_BASE_URL } from "@/constants/urls";
 import { withErrorBoundary } from "@/components/dashboard/universal-error-boundary";
 import { useRBACAuth } from "@/lib/permissions";
 import { userMessage } from "@/lib/user-message";
+import { WorkspaceRates } from "@/components/rate-cards/workspace-rates";
 
 export const Route = createFileRoute("/dashboard/settings/workspace")({
   component: withErrorBoundary(WorkspaceSettings, "Workspace Settings"),
@@ -124,6 +125,8 @@ interface WorkspaceSettingsData {
   workingHoursStart: string;
   workingHoursEnd: string;
   timezone: string;
+  /** A timer longer than this is flagged for review, in seconds. */
+  plausibleDaySeconds: number;
   dateFormat: string;
   timeFormat: "12h" | "24h";
 
@@ -149,7 +152,13 @@ export function WorkspaceSettings() {
   const { hasPermission } = useRBACAuth();
   // The same permission the API route checks for PATCH /:id/settings.
   const canManageSettings = hasPermission("canManageWorkspaceSettings");
+  const canViewClients = hasPermission("canViewClients");
+  const canManageClients = hasPermission("canManageClients");
   const [confirmTimezoneOpen, setConfirmTimezoneOpen] = useState(false);
+  // The threshold is typed in hours and sent in seconds. Kept as text so a
+  // half-typed "7." is not rewritten under the cursor.
+  const [plausibleHours, setPlausibleHours] = useState("");
+  const [plausibleError, setPlausibleError] = useState<string | null>(null);
 
   const [hasChanges, setHasChanges] = useState(false);
   const [formData, setFormData] = useState<Partial<WorkspaceSettingsData>>({});
@@ -220,8 +229,25 @@ export function WorkspaceSettings() {
     if (settings) {
       setFormData(settings);
       setLogoPreview(settings.logo);
+      setPlausibleHours(
+        typeof settings.plausibleDaySeconds === "number"
+          ? String(settings.plausibleDaySeconds / 3600)
+          : "",
+      );
+      setPlausibleError(null);
     }
   }, [settings]);
+
+  const parsedPlausibleSeconds = (() => {
+    const hours = Number(plausibleHours);
+    if (plausibleHours.trim() === "" || !Number.isFinite(hours)) return null;
+    return Math.round(hours * 3600);
+  })();
+  // Absent from an older server's payload: then there is nothing to compare.
+  const plausibleChanged =
+    typeof settings?.plausibleDaySeconds === "number" &&
+    canManageSettings &&
+    parsedPlausibleSeconds !== settings.plausibleDaySeconds;
 
   // Changing the zone re-buckets already-logged time, so it is confirmed.
   const timezoneChanged =
@@ -329,6 +355,14 @@ export function WorkspaceSettings() {
   };
 
   const handleSave = () => {
+    if (plausibleChanged) {
+      const seconds = parsedPlausibleSeconds;
+      if (seconds === null || seconds < 3600 || seconds > 86400) {
+        setPlausibleError("Enter a number of hours between 1 and 24.");
+        return;
+      }
+    }
+    setPlausibleError(null);
     if (timezoneChanged) {
       setConfirmTimezoneOpen(true);
       return;
@@ -353,19 +387,31 @@ export function WorkspaceSettings() {
       memberCount: _memberCount,
       logo: _logo,
       timezone: _timezone,
+      plausibleDaySeconds: _plausibleDaySeconds,
       ...updates
     } = formData;
 
     // Only send the timezone when it was changed here: a stale tab saving an
     // unrelated field must not overwrite a newer zone, unconfirmed.
-    updateSettingsMutation.mutate(
-      timezoneChanged ? { ...updates, timezone: formData.timezone } : updates,
-    );
+    // The threshold follows the same rule.
+    updateSettingsMutation.mutate({
+      ...updates,
+      ...(timezoneChanged ? { timezone: formData.timezone } : {}),
+      ...(plausibleChanged && parsedPlausibleSeconds !== null
+        ? { plausibleDaySeconds: parsedPlausibleSeconds }
+        : {}),
+    });
   };
 
   const handleReset = () => {
     if (settings) {
       setFormData(settings);
+      setPlausibleHours(
+        typeof settings.plausibleDaySeconds === "number"
+          ? String(settings.plausibleDaySeconds / 3600)
+          : "",
+      );
+      setPlausibleError(null);
       setLogoPreview(settings.logo);
       setLogoFile(null);
       setHasChanges(false);
@@ -949,6 +995,52 @@ export function WorkspaceSettings() {
               </div>
             </div>
 
+            {canManageSettings &&
+              typeof settings?.plausibleDaySeconds === "number" && (
+                <div className="space-y-2">
+                  <Label htmlFor="plausibleHours">
+                    Flag a timer as needing review after … hours
+                  </Label>
+                  <Input
+                    id="plausibleHours"
+                    type="number"
+                    inputMode="decimal"
+                    min={1}
+                    max={24}
+                    step="any"
+                    className="max-w-[10rem]"
+                    value={plausibleHours}
+                    onChange={(e) => {
+                      setPlausibleHours(e.target.value);
+                      setPlausibleError(null);
+                      setHasChanges(true);
+                    }}
+                    aria-describedby={
+                      plausibleError
+                        ? "plausibleHours-hint plausibleHours-err"
+                        : "plausibleHours-hint"
+                    }
+                    aria-invalid={plausibleError ? true : undefined}
+                  />
+                  <p
+                    id="plausibleHours-hint"
+                    className="text-sm text-muted-foreground"
+                  >
+                    Entries over this are kept but held out of billable time
+                    until someone confirms them. Between 1 and 24 hours.
+                  </p>
+                  {plausibleError && (
+                    <p
+                      id="plausibleHours-err"
+                      role="alert"
+                      className="text-sm text-destructive"
+                    >
+                      {plausibleError}
+                    </p>
+                  )}
+                </div>
+              )}
+
             <div className="space-y-2">
               <Label>Working Days</Label>
               <div className="flex flex-wrap gap-2">
@@ -984,6 +1076,18 @@ export function WorkspaceSettings() {
             </div>
           </CardContent>
         </Card>
+
+        {(canViewClients || canManageClients) && currentWorkspace && (
+          <Card>
+            <CardContent className="pt-6">
+              <WorkspaceRates
+                workspaceId={currentWorkspace.id}
+                currency="USD"
+                canManageClients={canManageClients}
+              />
+            </CardContent>
+          </Card>
+        )}
 
         {/* Feature Flags Card */}
         <Card>
