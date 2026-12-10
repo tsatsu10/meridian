@@ -72,7 +72,14 @@ export function localMidnight(day: string, timezone: string): Date {
   const o1 = offsetAt(new Date(wall), timezone);
   let t = wall - o1;
   const o2 = offsetAt(new Date(t), timezone);
-  if (o2 !== o1) t = wall - o2;
+  if (o2 !== o1) {
+    t = wall - o2;
+    // Midnight does not exist (spring-forward at 00:00): the corrected
+    // instant lands on the previous day, so use the transition instant,
+    // the first instant of `day`.
+    if (workspaceDay(new Date(t), timezone) < day)
+      t = Math.max(wall - o1, wall - o2);
+  }
   return new Date(t);
 }
 

@@ -83,4 +83,14 @@ describe("localMidnight", () => {
       "2026-03-09T04:00:00.000Z",
     );
   });
+
+  it.each([
+    ["America/Havana", "2026-03-08"], // spring-forward at 00:00: midnight does not exist
+    ["America/Santiago", "2026-09-06"], // same, southern hemisphere
+    ["America/Havana", "2026-11-01"], // fall-back: midnight repeats, earlier one wins
+  ])("returns the first instant of the day in %s on %s", (tz, day) => {
+    const t = localMidnight(day, tz);
+    expect(workspaceDay(t, tz)).toBe(day);
+    expect(workspaceDay(new Date(t.getTime() - 1), tz)).not.toBe(day);
+  });
 });
