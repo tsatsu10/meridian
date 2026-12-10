@@ -226,4 +226,57 @@ describe("mutation invalidation", () => {
       fieldErrors: [{ field: "period", message: "Pick a period." }],
     });
   });
+  it("a failed create is not retried, even under the app's mutations.retry default", async () => {
+    // main.tsx sets mutations.retry: 1. A create whose response is lost after
+    // commit would be sent twice and leave a duplicate that can only be
+    // archived, so the Project 1 hooks opt out.
+    mockFetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: { message: "boom" } }),
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: 1, retryDelay: 0 } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const engagement = renderHook(() => useCreateEngagement(), { wrapper });
+    const client = renderHook(() => useCreateClient(), { wrapper });
+    const contact = renderHook(() => useAddContact(), { wrapper });
+    const cases: [string, () => Promise<unknown>][] = [
+      [
+        "engagement",
+        () =>
+          engagement.result.current.mutateAsync({
+            workspaceId: "ws-1",
+            input: { clientId: "c1", name: "R", type: "fixed_fee" },
+          }),
+      ],
+      [
+        "client",
+        () =>
+          client.result.current.mutateAsync({
+            workspaceId: "ws-1",
+            input: { name: "Acme", currency: "GBP" },
+          }),
+      ],
+      [
+        "contact",
+        () =>
+          contact.result.current.mutateAsync({
+            workspaceId: "ws-1",
+            clientId: "c1",
+            input: { name: "Pat", email: "pat@example.com" },
+          }),
+      ],
+    ];
+    for (const [label, run] of cases) {
+      mockFetch.mockClear();
+      await act(async () => {
+        await run().catch(() => undefined);
+      });
+      expect(mockFetch, label).toHaveBeenCalledTimes(1);
+    }
+  });
 });

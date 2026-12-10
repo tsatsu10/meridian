@@ -9,6 +9,9 @@ function useArchiveEngagement() {
       engagementId,
     }: { workspaceId: string; engagementId: string }) =>
       archiveEngagement(engagementId),
+    // Not idempotent: a POST whose response is lost after commit would be
+    // re-sent and leave a duplicate (main.tsx defaults mutations.retry to 1).
+    retry: false,
     onSuccess: (_data, { workspaceId }) =>
       invalidateAfterEngagementChange(queryClient, workspaceId),
   });

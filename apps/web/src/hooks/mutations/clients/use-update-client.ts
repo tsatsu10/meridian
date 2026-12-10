@@ -14,6 +14,9 @@ function useUpdateClient() {
       clientId: string;
       patch: UpdateClientInput;
     }) => updateClient(clientId, patch),
+    // Not idempotent: a POST whose response is lost after commit would be
+    // re-sent and leave a duplicate (main.tsx defaults mutations.retry to 1).
+    retry: false,
     onSuccess: (_data, { workspaceId }) =>
       Promise.all([
         // Prefix match: covers the list (both includeArchived variants) and

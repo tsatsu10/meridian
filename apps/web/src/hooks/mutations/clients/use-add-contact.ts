@@ -14,6 +14,9 @@ function useAddContact() {
       clientId: string;
       input: ContactInput;
     }) => addContact(clientId, input),
+    // Not idempotent: a POST whose response is lost after commit would be
+    // re-sent and leave a duplicate (main.tsx defaults mutations.retry to 1).
+    retry: false,
     onSuccess: (_data, { workspaceId, clientId }) =>
       queryClient.invalidateQueries({
         queryKey: clientKeys.contacts(workspaceId, clientId),

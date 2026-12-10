@@ -13,6 +13,9 @@ function useCreateClient() {
       workspaceId: string;
       input: CreateClientInput;
     }) => createClient(workspaceId, input),
+    // Not idempotent: a POST whose response is lost after commit would be
+    // re-sent and leave a duplicate (main.tsx defaults mutations.retry to 1).
+    retry: false,
     onSuccess: (_data, { workspaceId }) =>
       queryClient.invalidateQueries({ queryKey: clientKeys.list(workspaceId) }),
   });

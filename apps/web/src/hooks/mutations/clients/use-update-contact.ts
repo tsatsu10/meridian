@@ -17,6 +17,9 @@ function useUpdateContact() {
       patch: UpdateContactInput;
     }) => updateContact(clientId, contactId, patch),
     // Setting a primary demotes the others, so refetch the whole list.
+    // Not idempotent: a POST whose response is lost after commit would be
+    // re-sent and leave a duplicate (main.tsx defaults mutations.retry to 1).
+    retry: false,
     onSuccess: (_data, { workspaceId, clientId }) =>
       queryClient.invalidateQueries({
         queryKey: clientKeys.contacts(workspaceId, clientId),
