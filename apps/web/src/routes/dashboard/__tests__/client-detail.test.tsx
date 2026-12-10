@@ -261,6 +261,23 @@ describe("ClientDetailPage", () => {
     expect(screen.getByText(/Time and materials/)).toBeInTheDocument();
   });
 
+  it("labels every engagement status the API has, including Closed", async () => {
+    serve({
+      engagements: [
+        engagement({ id: "e-1", name: "One", status: "draft" }),
+        engagement({ id: "e-2", name: "Two", status: "active" }),
+        engagement({ id: "e-3", name: "Three", status: "paused" }),
+        engagement({ id: "e-4", name: "Four", status: "closed" }),
+      ],
+    });
+    renderPage();
+    await screen.findByText("Four");
+    for (const label of ["Draft", "Active", "Paused", "Closed"]) {
+      expect(screen.getByText(`Retainer · ${label}`)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/· closed$/)).not.toBeInTheDocument();
+  });
+
   describe("contract dates west of UTC", () => {
     const originalTz = process.env.TZ;
     beforeEach(() => {

@@ -30,8 +30,7 @@ const STATUS_LABELS: Record<string, string> = {
   draft: "Draft",
   active: "Active",
   paused: "Paused",
-  completed: "Completed",
-  cancelled: "Cancelled",
+  closed: "Closed",
 };
 
 function hoursText(seconds: number): string {
