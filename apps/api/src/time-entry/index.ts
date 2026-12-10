@@ -2,6 +2,11 @@ import { zValidator } from "@hono/zod-validator";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import {
+  authorizeWorkspace,
+  CLIENT_READ,
+  CLIENT_WRITE,
+} from "../clients/lib/authorize";
 import { idParamSchema, rejectInvalid } from "../clients/lib/validation";
 import { getDatabase } from "../database/connection";
 import { taskTable, userTable } from "../database/schema";
@@ -10,6 +15,7 @@ import confirmEntry from "./controllers/confirm-entry";
 import getRunningTimer from "./controllers/get-running-timer";
 import getTimeEntriesByTaskId from "./controllers/get-time-entries";
 import getTimeEntry from "./controllers/get-time-entry";
+import getUnbilledValue from "./controllers/get-unbilled-value";
 import listTimeEntries from "./controllers/list-time-entries";
 import logTime from "./controllers/log-time";
 import startTimer from "./controllers/start-timer";
@@ -39,6 +45,11 @@ const logTimeSchema = z.object({
 const listSchema = z.object({
   from: z.string().min(1, "from is required."),
   to: z.string().min(1, "to is required."),
+});
+
+const unbilledSchema = z.object({
+  workspaceId: z.string().min(1, "workspaceId is required."),
+  groupBy: z.enum(["client", "engagement", "person"]),
 });
 
 async function callerId(userEmail: string | undefined): Promise<string> {
@@ -131,6 +142,20 @@ const timeEntry = new Hono<{
       await authorizeProject(c.get("userEmail"), task.projectId, "Task");
       // This projection carries no costRate, so R6 holds by construction.
       return c.json(await getTimeEntriesByTaskId(taskId));
+    },
+  )
+  .get(
+    "/unbilled",
+    zValidator("query", unbilledSchema, rejectInvalid),
+    async (c) => {
+      const { workspaceId, groupBy } = c.req.valid("query");
+      // Per-person figures reveal who earns what, so they need the stronger key.
+      await authorizeWorkspace(
+        c.get("userEmail"),
+        workspaceId,
+        groupBy === "person" ? CLIENT_WRITE : CLIENT_READ,
+      );
+      return c.json(await getUnbilledValue({ workspaceId, groupBy }));
     },
   )
   .post(
