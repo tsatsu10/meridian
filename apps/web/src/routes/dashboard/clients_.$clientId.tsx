@@ -9,6 +9,7 @@ import LazyDashboardLayout from "@/components/performance/lazy-dashboard-layout"
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import useArchiveClient from "@/hooks/mutations/clients/use-archive-client";
+import useRestoreClient from "@/hooks/mutations/clients/use-restore-client";
 import useGetClient from "@/hooks/queries/clients/use-get-client";
 import { useRBACAuth } from "@/lib/permissions";
 import { userMessage } from "@/lib/user-message";
@@ -32,6 +33,8 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const archiveClient = useArchiveClient();
+  const restoreClient = useRestoreClient();
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const {
     data: client,
     isPending,
@@ -99,6 +102,23 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
     }
   };
 
+  const confirmRestore = async () => {
+    setRestoreError(null);
+    try {
+      await restoreClient.mutateAsync({
+        workspaceId: workspace.id,
+        clientId: client.id,
+      });
+    } catch (e) {
+      setRestoreError(userMessage(e, "restore the client"));
+    }
+  };
+
+  // An archived client is read-only apart from Restore and its own details:
+  // the API refuses new engagements on it, and contacts and engagement terms
+  // are history until it is restored.
+  const canWriteChildren = canManageClients && !client.isArchived;
+
   return (
     <div className="space-y-8 p-6">
       {backLink}
@@ -122,7 +142,15 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
               <Button variant="outline" onClick={() => setEditing(true)}>
                 Edit client
               </Button>
-              {!client.isArchived && (
+              {client.isArchived ? (
+                <Button
+                  variant="outline"
+                  disabled={restoreClient.isPending}
+                  onClick={confirmRestore}
+                >
+                  Restore client
+                </Button>
+              ) : (
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -136,6 +164,16 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
             </div>
           )}
         </div>
+        {client.isArchived && (
+          <p className="text-sm text-muted-foreground">
+            This client is archived. Restore it to add contacts or engagements.
+          </p>
+        )}
+        {restoreError && (
+          <p role="alert" className="text-sm text-destructive">
+            {restoreError}
+          </p>
+        )}
         <dl className="grid gap-3 sm:grid-cols-2">
           <Detail label="Currency" value={client.currency} />
           <Detail label="Billing email" value={client.billingEmail} />
@@ -148,13 +186,13 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
       <ContactList
         workspaceId={workspace.id}
         clientId={client.id}
-        canManageClients={canManageClients}
+        canManageClients={canWriteChildren}
       />
       <EngagementsSection
         workspaceId={workspace.id}
         clientId={client.id}
         currency={client.currency}
-        canManageClients={canManageClients}
+        canManageClients={canWriteChildren}
       />
       <ClientProjectsSection workspaceId={workspace.id} clientId={client.id} />
 
@@ -170,7 +208,7 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
             open={archiving}
             onOpenChange={setArchiving}
             title="Archive this client?"
-            description={`${client.name} will be hidden from the client list. Its engagements and history are kept.`}
+            description={`${client.name} will be hidden from the client list. Its engagements and history are kept, and you can restore it later.`}
             confirmLabel="Archive client"
             onConfirm={confirmArchive}
             pending={archiveClient.isPending}

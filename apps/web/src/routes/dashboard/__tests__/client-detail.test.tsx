@@ -350,6 +350,97 @@ describe("ClientDetailPage", () => {
     ).toBeInTheDocument();
   });
 
+  describe("an archived client", () => {
+    const archived = { ...baseClient, isArchived: true };
+
+    it("offers Restore client and hides the writes the API would refuse", async () => {
+      serve({
+        client: archived,
+        contacts: [contact({ name: "Ada Lovelace" })],
+        engagements: [
+          engagement({}),
+          engagement({ id: "e-9", name: "Old deal", isArchived: true }),
+        ],
+      });
+      renderPage(MANAGE);
+      expect(
+        await screen.findByRole("button", { name: "Restore client" }),
+      ).toBeInTheDocument();
+      await screen.findByText("Ada Lovelace");
+      await screen.findByText("Old deal");
+      expect(screen.getAllByText("Archived").length).toBeGreaterThan(0);
+      for (const name of [
+        /add contact/i,
+        /new engagement/i,
+        /^make .* primary/i,
+        /^remove /i,
+        /^edit (ada|support|old)/i,
+        /^archive (support|old)/i,
+        /^restore (support|old)/i,
+      ]) {
+        expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+      }
+    });
+
+    it("restores the client", async () => {
+      serve({ client: archived });
+      const user = userEvent.setup();
+      renderPage(MANAGE);
+      await user.click(
+        await screen.findByRole("button", { name: "Restore client" }),
+      );
+      await waitFor(() => expect(calls("POST")).toHaveLength(1));
+      expect(calls("POST")[0][0]).toContain("/clients/c-1/restore");
+      expect(calls("POST")[0][1]).toMatchObject({ credentials: "include" });
+    });
+
+    it("offers no restore to a view-only user", async () => {
+      serve({ client: archived });
+      renderPage(["canViewClients"]);
+      expect(await screen.findByText("Archived")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /restore/i }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("restores an archived engagement of a live client", async () => {
+    serve({
+      engagements: [
+        engagement({ id: "e-9", name: "Old deal", isArchived: true }),
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage(MANAGE);
+    await user.click(
+      await screen.findByRole("button", { name: "Restore Old deal" }),
+    );
+    await waitFor(() => expect(calls("POST")).toHaveLength(1));
+    expect(calls("POST")[0][0]).toContain("/engagements/e-9/restore");
+    expect(
+      screen.queryByRole("button", { name: "Archive Old deal" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("both archive confirmations say the action can be undone", async () => {
+    serve({ engagements: [engagement({})] });
+    const user = userEvent.setup();
+    renderPage(MANAGE);
+    await user.click(
+      await screen.findByRole("button", { name: /archive client/i }),
+    );
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      /you can restore it later/i,
+    );
+    await user.click(screen.getByRole("button", { name: /cancel/i }));
+    await user.click(
+      await screen.findByRole("button", { name: "Archive Support retainer" }),
+    );
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      /you can restore it later/i,
+    );
+  });
+
   it("opens the edit form for the client", async () => {
     serve();
     const user = userEvent.setup();

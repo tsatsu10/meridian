@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import useAddContact from "../../../mutations/clients/use-add-contact";
 import useArchiveClient from "../../../mutations/clients/use-archive-client";
 import useCreateClient from "../../../mutations/clients/use-create-client";
+import useRestoreClient from "../../../mutations/clients/use-restore-client";
 import useCreateEngagement from "../../../mutations/engagements/use-create-engagement";
+import useRestoreEngagement from "../../../mutations/engagements/use-restore-engagement";
 import useGetEngagement from "../use-get-engagement";
 import useGetEngagements from "../use-get-engagements";
 
@@ -139,6 +141,45 @@ describe("mutation invalidation", () => {
     const keys = spy.mock.calls.map((c) => c[0]?.queryKey);
     expect(keys).toContainEqual(["clients", "ws-1"]);
     expect(keys).toContainEqual(["clients", "ws-1", "c1"]);
+  });
+
+  it("restoring a client posts to /restore and invalidates what archiving does", async () => {
+    mockFetch.mockResolvedValue(ok({ id: "c1" }));
+    const { wrapper, queryClient } = makeWrapper();
+    const spy = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useRestoreClient(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({
+        workspaceId: "ws-1",
+        clientId: "c/1",
+      });
+    });
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(String(url)).toMatch(/\/clients\/c%2F1\/restore$/);
+    expect(init).toMatchObject({ method: "POST", credentials: "include" });
+    const keys = spy.mock.calls.map((c) => c[0]?.queryKey);
+    expect(keys).toContainEqual(["clients", "ws-1"]);
+    expect(keys).toContainEqual(["clients", "ws-1", "c/1"]);
+    expect(keys).toContainEqual(["engagements", "ws-1"]);
+  });
+
+  it("restoring an engagement posts to /restore and invalidates engagements and clients", async () => {
+    mockFetch.mockResolvedValue(ok({ id: "e1" }));
+    const { wrapper, queryClient } = makeWrapper();
+    const spy = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useRestoreEngagement(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({
+        workspaceId: "ws-1",
+        engagementId: "e1",
+      });
+    });
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(String(url)).toMatch(/\/engagements\/e1\/restore$/);
+    expect(init).toMatchObject({ method: "POST", credentials: "include" });
+    const keys = spy.mock.calls.map((c) => c[0]?.queryKey);
+    expect(keys).toContainEqual(["engagements", "ws-1"]);
+    expect(keys).toContainEqual(["clients", "ws-1"]);
   });
 
   it("adding a contact invalidates that client's contacts", async () => {

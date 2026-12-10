@@ -46,6 +46,15 @@ export function archiveClient(clientId: string) {
   );
 }
 
+export function restoreClient(clientId: string) {
+  return apiRequest<ClientDto>(
+    `/clients/${encodeURIComponent(clientId)}/restore`,
+    {
+      method: "POST",
+    },
+  );
+}
+
 export function getClientProjects(clientId: string) {
   return apiRequest<ClientProjectDto[]>(
     `/clients/${encodeURIComponent(clientId)}/projects`,

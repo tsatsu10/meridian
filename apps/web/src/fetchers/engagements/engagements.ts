@@ -56,3 +56,12 @@ export function archiveEngagement(engagementId: string) {
     },
   );
 }
+
+export function restoreEngagement(engagementId: string) {
+  return apiRequest<EngagementDto>(
+    `/engagements/${encodeURIComponent(engagementId)}/restore`,
+    {
+      method: "POST",
+    },
+  );
+}

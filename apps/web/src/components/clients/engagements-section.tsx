@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { EngagementDto } from "@/fetchers/clients/types";
 import useArchiveEngagement from "@/hooks/mutations/engagements/use-archive-engagement";
+import useRestoreEngagement from "@/hooks/mutations/engagements/use-restore-engagement";
 import useGetEngagements from "@/hooks/queries/engagements/use-get-engagements";
 import { formatMoney } from "@/lib/money";
 import { userMessage } from "@/lib/user-message";
@@ -99,6 +100,8 @@ export function EngagementsSection({
   const [archiving, setArchiving] = useState<EngagementDto | null>(null);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const archiveEngagement = useArchiveEngagement();
+  const restoreEngagement = useRestoreEngagement();
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const {
     data: engagements,
     isPending,
@@ -118,6 +121,18 @@ export function EngagementsSection({
       setArchiving(null);
     } catch (e) {
       setArchiveError(userMessage(e, "archive the engagement"));
+    }
+  };
+
+  const restore = async (engagement: EngagementDto) => {
+    setRestoreError(null);
+    try {
+      await restoreEngagement.mutateAsync({
+        workspaceId,
+        engagementId: engagement.id,
+      });
+    } catch (e) {
+      setRestoreError(userMessage(e, "restore the engagement"));
     }
   };
 
@@ -206,6 +221,17 @@ export function EngagementsSection({
                     </p>
                   )}
                 </div>
+                {canManageClients && engagement.isArchived && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={restoreEngagement.isPending}
+                    onClick={() => restore(engagement)}
+                    aria-label={`Restore ${engagement.name}`}
+                  >
+                    Restore
+                  </Button>
+                )}
                 {canManageClients && !engagement.isArchived && (
                   <div className="flex gap-2">
                     <Button
@@ -235,6 +261,12 @@ export function EngagementsSection({
         </ul>
       )}
 
+      {restoreError && (
+        <p role="alert" className="text-sm text-destructive">
+          {restoreError}
+        </p>
+      )}
+
       {canManageClients && editing && (
         <Dialog open onOpenChange={(open) => !open && setEditing(null)}>
           <DialogContent className="max-h-[90vh] overflow-y-auto">
@@ -262,7 +294,7 @@ export function EngagementsSection({
           open={archiving !== null}
           onOpenChange={(open) => !open && setArchiving(null)}
           title="Archive this engagement?"
-          description={`${archiving?.name ?? "This engagement"} will be hidden from the list but kept for invoicing history.`}
+          description={`${archiving?.name ?? "This engagement"} will be hidden from the list but kept for invoicing history. You can restore it later.`}
           confirmLabel="Archive engagement"
           onConfirm={confirmArchive}
           pending={archiveEngagement.isPending}
