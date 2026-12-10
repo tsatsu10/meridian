@@ -37,6 +37,9 @@ const roles = [
   "contractor",
   "outsider",
   "otherOwner",
+  // Own user: the project rate limiter shares one counter per user across
+  // create and update, so the duplicate tests must not inherit manager's.
+  "duplicator",
 ] as const;
 type Who = (typeof roles)[number];
 
@@ -160,6 +163,7 @@ describe.skipIf(!dbAvailable)("project engagement (integration)", () => {
     await assignRole(userIds.member, "member", workspaceId);
     await assignRole(userIds.contractor, "contractor", workspaceId);
     await assignRole(userIds.otherOwner, "workspace-manager", otherWorkspaceId);
+    await assignRole(userIds.duplicator, "workspace-manager", workspaceId);
     await getDatabase().insert(customPermissionTable).values({
       userId: userIds.blind,
       permission: "canViewClients",
@@ -492,6 +496,45 @@ describe.skipIf(!dbAvailable)("project engagement (integration)", () => {
     it("returns 404 to a non-member of the client's workspace", async () => {
       const res = await call("outsider", `/api/clients/${initech}/projects`);
       expect(res.status).toBe(404);
+    });
+  });
+  describe("duplicate", () => {
+    const duplicate = (as: Who, projectId: string) =>
+      call(as, `/api/projects/${projectId}/duplicate`, "POST", {
+        workspaceId,
+      });
+
+    it("carries the source's engagement into the copy", async () => {
+      const source = await insertProject("Billed work", engagementA);
+      const res = await duplicate("duplicator", source);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.engagementId).toBe(engagementA);
+      expect(body.engagementNotice).toBeNull();
+      expect(await engagementOf(body.id)).toBe(engagementA);
+    });
+
+    it("makes the copy Internal, and says so, when the engagement has since been archived", async () => {
+      const source = await insertProject("Old billed work", archivedEngagement);
+      const res = await duplicate("duplicator", source);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.engagementId).toBeNull();
+      expect(await engagementOf(body.id)).toBeNull();
+      expect(body.engagementNotice).toBe(
+        "The original's engagement has ended, so this copy is Internal (not billed to a client).",
+      );
+    });
+
+    it("does the same for a closed engagement and for an archived client's", async () => {
+      for (const engagementId of [closedEngagement, archivedClientEngagement]) {
+        const source = await insertProject("Ended work", engagementId);
+        const res = await duplicate("duplicator", source);
+        expect(res.status, engagementId).toBe(200);
+        const body = await res.json();
+        expect(body.engagementId).toBeNull();
+        expect(body.engagementNotice).toMatch(/copy is Internal/);
+      }
     });
   });
 });

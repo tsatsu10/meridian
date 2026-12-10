@@ -263,7 +263,12 @@ const project = new Hono<{
           429,
         );
       }
-      const created = await duplicateProject(projectId, workspaceId, userId);
+      const created = await duplicateProject(
+        projectId,
+        workspaceId,
+        userId,
+        c.get("userEmail"),
+      );
       return c.json(created);
     },
   )
