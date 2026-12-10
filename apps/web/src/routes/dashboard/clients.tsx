@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { Plus } from "lucide-react";
-import { type ComponentType, type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 import { ClientForm } from "@/components/clients/client-form";
 import LazyDashboardLayout from "@/components/performance/lazy-dashboard-layout";
 import { Button } from "@/components/ui/button";
@@ -21,16 +21,6 @@ import { formatMoney } from "@/lib/money";
 import { useRBACAuth } from "@/lib/permissions";
 import { userMessage } from "@/lib/user-message";
 import useWorkspaceStore from "@/store/workspace";
-
-// The detail route (/dashboard/clients/$clientId) is built in Task 14, so it is
-// not in the generated route tree yet and a typed <Link> would not compile.
-// Task 14: delete this cast and use <Link> directly.
-const ClientDetailLink = Link as unknown as ComponentType<{
-  to: string;
-  params: { clientId: string };
-  className?: string;
-  children: ReactNode;
-}>;
 
 function ClientSkeletonRows() {
   return (
@@ -125,13 +115,13 @@ export function ClientsPage() {
             {clients.map((client) => (
               <TableRow key={client.id}>
                 <TableCell>
-                  <ClientDetailLink
+                  <Link
                     to="/dashboard/clients/$clientId"
                     params={{ clientId: client.id }}
                     className="font-medium underline-offset-4 hover:underline focus-visible:underline"
                   >
                     {client.name}
-                  </ClientDetailLink>
+                  </Link>
                   {client.isArchived && (
                     <span className="ml-2 rounded border px-1.5 py-0.5 text-xs text-muted-foreground">
                       Archived

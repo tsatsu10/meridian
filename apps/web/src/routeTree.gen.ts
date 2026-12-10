@@ -46,6 +46,7 @@ import { Route as DashboardSettingsAuditLogsRouteImport } from './routes/dashboa
 import { Route as DashboardSettingsAppearanceRouteImport } from './routes/dashboard/settings/appearance'
 import { Route as DashboardSettingsApiRouteImport } from './routes/dashboard/settings/api'
 import { Route as DashboardProfileUserIdRouteImport } from './routes/dashboard/profile/$userId'
+import { Route as DashboardClientsClientIdRouteImport } from './routes/dashboard/clients_.$clientId'
 import { Route as DashboardAdminRolesRouteImport } from './routes/dashboard/admin/roles'
 import { Route as DashboardWorkspaceSettingsWorkspaceIdIndexRouteImport } from './routes/dashboard/workspace-settings/$workspaceId/index'
 import { Route as DashboardWorkspaceWorkspaceIdTemplatesRouteImport } from './routes/dashboard/workspace/$workspaceId/templates'
@@ -266,6 +267,12 @@ const DashboardProfileUserIdRoute = DashboardProfileUserIdRouteImport.update({
   path: '/profile/$userId',
   getParentRoute: () => DashboardRoute,
 } as any)
+const DashboardClientsClientIdRoute =
+  DashboardClientsClientIdRouteImport.update({
+    id: '/clients_/$clientId',
+    path: '/clients/$clientId',
+    getParentRoute: () => DashboardRoute,
+  } as any)
 const DashboardAdminRolesRoute = DashboardAdminRolesRouteImport.update({
   id: '/admin/roles',
   path: '/admin/roles',
@@ -416,6 +423,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/teams': typeof DashboardTeamsRouteWithChildren
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/admin/roles': typeof DashboardAdminRolesRoute
+  '/dashboard/clients/$clientId': typeof DashboardClientsClientIdRoute
   '/dashboard/profile/$userId': typeof DashboardProfileUserIdRoute
   '/dashboard/settings/api': typeof DashboardSettingsApiRoute
   '/dashboard/settings/appearance': typeof DashboardSettingsAppearanceRoute
@@ -472,6 +480,7 @@ export interface FileRoutesByTo {
   '/dashboard/teams': typeof DashboardTeamsRouteWithChildren
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/admin/roles': typeof DashboardAdminRolesRoute
+  '/dashboard/clients/$clientId': typeof DashboardClientsClientIdRoute
   '/dashboard/profile/$userId': typeof DashboardProfileUserIdRoute
   '/dashboard/settings/api': typeof DashboardSettingsApiRoute
   '/dashboard/settings/appearance': typeof DashboardSettingsAppearanceRoute
@@ -530,6 +539,7 @@ export interface FileRoutesById {
   '/dashboard/teams': typeof DashboardTeamsRouteWithChildren
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/admin/roles': typeof DashboardAdminRolesRoute
+  '/dashboard/clients_/$clientId': typeof DashboardClientsClientIdRoute
   '/dashboard/profile/$userId': typeof DashboardProfileUserIdRoute
   '/dashboard/settings/api': typeof DashboardSettingsApiRoute
   '/dashboard/settings/appearance': typeof DashboardSettingsAppearanceRoute
@@ -591,6 +601,7 @@ export interface FileRouteTypes {
     | '/dashboard/teams'
     | '/dashboard/'
     | '/dashboard/admin/roles'
+    | '/dashboard/clients/$clientId'
     | '/dashboard/profile/$userId'
     | '/dashboard/settings/api'
     | '/dashboard/settings/appearance'
@@ -647,6 +658,7 @@ export interface FileRouteTypes {
     | '/dashboard/teams'
     | '/dashboard'
     | '/dashboard/admin/roles'
+    | '/dashboard/clients/$clientId'
     | '/dashboard/profile/$userId'
     | '/dashboard/settings/api'
     | '/dashboard/settings/appearance'
@@ -704,6 +716,7 @@ export interface FileRouteTypes {
     | '/dashboard/teams'
     | '/dashboard/'
     | '/dashboard/admin/roles'
+    | '/dashboard/clients_/$clientId'
     | '/dashboard/profile/$userId'
     | '/dashboard/settings/api'
     | '/dashboard/settings/appearance'
@@ -1014,6 +1027,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardProfileUserIdRouteImport
       parentRoute: typeof DashboardRoute
     }
+    '/dashboard/clients_/$clientId': {
+      id: '/dashboard/clients_/$clientId'
+      path: '/clients/$clientId'
+      fullPath: '/dashboard/clients/$clientId'
+      preLoaderRoute: typeof DashboardClientsClientIdRouteImport
+      parentRoute: typeof DashboardRoute
+    }
     '/dashboard/admin/roles': {
       id: '/dashboard/admin/roles'
       path: '/admin/roles'
@@ -1317,6 +1337,7 @@ interface DashboardRouteChildren {
   DashboardTeamsRoute: typeof DashboardTeamsRouteWithChildren
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardAdminRolesRoute: typeof DashboardAdminRolesRoute
+  DashboardClientsClientIdRoute: typeof DashboardClientsClientIdRoute
   DashboardProfileUserIdRoute: typeof DashboardProfileUserIdRoute
   DashboardNotificationsIndexRoute: typeof DashboardNotificationsIndexRoute
   DashboardWorkspaceWorkspaceIdTemplatesRoute: typeof DashboardWorkspaceWorkspaceIdTemplatesRoute
@@ -1338,6 +1359,7 @@ const DashboardRouteChildren: DashboardRouteChildren = {
   DashboardTeamsRoute: DashboardTeamsRouteWithChildren,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardAdminRolesRoute: DashboardAdminRolesRoute,
+  DashboardClientsClientIdRoute: DashboardClientsClientIdRoute,
   DashboardProfileUserIdRoute: DashboardProfileUserIdRoute,
   DashboardNotificationsIndexRoute: DashboardNotificationsIndexRoute,
   DashboardWorkspaceWorkspaceIdTemplatesRoute:
