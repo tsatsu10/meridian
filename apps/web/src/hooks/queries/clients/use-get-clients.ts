@@ -4,12 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 
 function useGetClients(
   workspaceId: string | undefined,
-  options: { includeArchived?: boolean } = {},
+  options: { includeArchived?: boolean; enabled?: boolean } = {},
 ) {
+  const { includeArchived, enabled = true } = options;
   return useQuery({
-    queryKey: clientKeys.list(workspaceId ?? "", options.includeArchived),
-    queryFn: () => getClients(workspaceId as string, options),
-    enabled: Boolean(workspaceId),
+    queryKey: clientKeys.list(workspaceId ?? "", includeArchived),
+    queryFn: () => getClients(workspaceId as string, { includeArchived }),
+    enabled: Boolean(workspaceId) && enabled,
   });
 }
 

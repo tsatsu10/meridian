@@ -211,8 +211,68 @@ describe("ClientsPage", () => {
       "/dashboard/clients/c-eur",
     );
     expect(
-      screen.getByRole("columnheader", { name: /open engagement value/i }),
+      screen.getByRole("columnheader", { name: "Fixed and budgeted value" }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: /open engagement value/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says every client is archived instead of 'No clients yet' when that is the case", async () => {
+    mockFetch.mockImplementation((url: string) =>
+      jsonResponse(
+        url.includes("includeArchived=true")
+          ? [client({ id: "c-2", name: "Initech", isArchived: true })]
+          : [],
+      ),
+    );
+    render(<ClientsPage />, {
+      wrapper: withPermissions(["canViewClients", "canManageClients"]),
+    });
+    expect(
+      await screen.findByText(
+        "All clients are archived. Turn on Show archived to see them.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/no clients yet/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/add your first client/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("asks for archived clients only when the active list is empty", async () => {
+    mockFetch.mockReturnValue(jsonResponse([client({})]));
+    render(<ClientsPage />, { wrapper });
+    await screen.findByText("Globex");
+    expect(
+      mockFetch.mock.calls.some(([url]) =>
+        String(url).includes("includeArchived=true"),
+      ),
+    ).toBe(false);
+  });
+
+  it("shows only the refusal to a user refused the clients list (403): no toggle, no Retry", async () => {
+    mockFetch.mockReturnValue(
+      jsonResponse(
+        {
+          error: {
+            message: "You do not have permission to do that in this workspace.",
+            code: "AUTH_002",
+          },
+        },
+        403,
+      ),
+    );
+    render(<ClientsPage />, { wrapper: withPermissions([]) });
+    expect(
+      await screen.findByText(/do not have permission/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: /show archived/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /retry/i }),
+    ).not.toBeInTheDocument();
   });
 });
 

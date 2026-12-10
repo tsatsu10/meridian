@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import useGetClients from "@/hooks/queries/clients/use-get-clients";
+import { ApiError } from "@/lib/api-request";
 import { formatMoney } from "@/lib/money";
 import { useRBACAuth } from "@/lib/permissions";
 import { userMessage } from "@/lib/user-message";
@@ -52,26 +53,42 @@ export function ClientsPage() {
     refetch,
   } = useGetClients(workspace?.id, { includeArchived });
 
+  // "No clients yet" is only true if there are no archived ones either. Ask
+  // for the archived-inclusive list (cached under the toggle's own key) only
+  // when the active list came back empty.
+  const activeListEmpty =
+    !includeArchived && !isPending && !isError && clients.length === 0;
+  const { data: everyClient } = useGetClients(workspace?.id, {
+    includeArchived: true,
+    enabled: activeListEmpty,
+  });
+  const allArchived = activeListEmpty && (everyClient?.length ?? 0) > 0;
+
+  // A refusal is final for this user: no toggle to flip, nothing to retry.
+  const refused = isError && error instanceof ApiError && error.status === 403;
+
   return (
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Clients</h1>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <Switch
-              id={toggleId}
-              checked={includeArchived}
-              onCheckedChange={setIncludeArchived}
-            />
-            <Label htmlFor={toggleId}>Show archived</Label>
+        {!refused && (
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <Switch
+                id={toggleId}
+                checked={includeArchived}
+                onCheckedChange={setIncludeArchived}
+              />
+              <Label htmlFor={toggleId}>Show archived</Label>
+            </div>
+            {canManageClients && (
+              <Button onClick={() => setCreating(true)}>
+                <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                New client
+              </Button>
+            )}
           </div>
-          {canManageClients && (
-            <Button onClick={() => setCreating(true)}>
-              <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
-              New client
-            </Button>
-          )}
-        </div>
+        )}
       </div>
 
       {!workspace ? (
@@ -83,9 +100,17 @@ export function ClientsPage() {
       ) : isError ? (
         <div role="alert" className="space-y-3">
           <p>{userMessage(error, "load clients")}</p>
-          <Button variant="outline" onClick={() => refetch()}>
-            Retry
-          </Button>
+          {!refused && (
+            <Button variant="outline" onClick={() => refetch()}>
+              Retry
+            </Button>
+          )}
+        </div>
+      ) : allArchived ? (
+        <div className="space-y-3 py-12 text-center">
+          <p className="text-lg font-medium">
+            All clients are archived. Turn on Show archived to see them.
+          </p>
         </div>
       ) : clients.length === 0 ? (
         <div className="space-y-3 py-12 text-center">
@@ -107,7 +132,7 @@ export function ClientsPage() {
             <TableRow>
               <TableHead scope="col">Name</TableHead>
               <TableHead scope="col">Engagements</TableHead>
-              <TableHead scope="col">Open engagement value</TableHead>
+              <TableHead scope="col">Fixed and budgeted value</TableHead>
               <TableHead scope="col">Last activity</TableHead>
             </TableRow>
           </TableHeader>
