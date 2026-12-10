@@ -58,10 +58,37 @@ import LazyDashboardLayout from "@/components/performance/lazy-dashboard-layout"
 import { useWorkspaceStore } from "@/store/workspace";
 import { API_BASE_URL } from "@/constants/urls";
 import { withErrorBoundary } from "@/components/dashboard/universal-error-boundary";
+import { useRBACAuth } from "@/lib/permissions";
+import { userMessage } from "@/lib/user-message";
 
 export const Route = createFileRoute("/dashboard/settings/workspace")({
   component: withErrorBoundary(WorkspaceSettings, "Workspace Settings"),
 });
+
+/**
+ * Every real IANA zone the runtime knows, with "UTC" guaranteed present
+ * (some engines list only canonical names). Never an offset like "+00:00":
+ * an offset cannot survive a daylight-saving transition.
+ */
+function listTimeZones(): string[] {
+  const supported = (
+    Intl as unknown as { supportedValuesOf?: (key: string) => string[] }
+  ).supportedValuesOf?.("timeZone");
+  const zones = supported ? [...supported] : [];
+  if (!zones.includes("UTC")) zones.unshift("UTC");
+  return zones;
+}
+const TIME_ZONES = listTimeZones();
+
+/** Pulls the most specific message out of either error envelope shape. */
+function serverMessage(body: unknown): string | undefined {
+  const error = (body as { error?: unknown } | null)?.error;
+  if (typeof error === "string") return error;
+  const envelope = error as
+    | { message?: string; errors?: { message?: string }[] }
+    | undefined;
+  return envelope?.errors?.[0]?.message ?? envelope?.message;
+}
 
 interface WorkspaceSettingsData {
   // Basic Info
@@ -112,13 +139,17 @@ interface WorkspaceSettingsData {
   customDomain: string | null;
 }
 
-function WorkspaceSettings() {
+export function WorkspaceSettings() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // Fix: Use workspace directly instead of broken currentWorkspace getter
   const workspace = useWorkspaceStore((state) => state.workspace);
   const currentWorkspace = workspace; // Alias for compatibility
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { hasPermission } = useRBACAuth();
+  // The same permission the API route checks for PATCH /:id/settings.
+  const canManageSettings = hasPermission("canManageWorkspaceSettings");
+  const [confirmTimezoneOpen, setConfirmTimezoneOpen] = useState(false);
 
   const [hasChanges, setHasChanges] = useState(false);
   const [formData, setFormData] = useState<Partial<WorkspaceSettingsData>>({});
@@ -192,6 +223,12 @@ function WorkspaceSettings() {
     }
   }, [settings]);
 
+  // Changing the zone re-buckets already-logged time, so it is confirmed.
+  const timezoneChanged =
+    !!settings &&
+    formData.timezone !== undefined &&
+    formData.timezone !== settings.timezone;
+
   // Update settings mutation
   const updateSettingsMutation = useMutation({
     mutationFn: async (updates: Partial<WorkspaceSettingsData>) => {
@@ -208,10 +245,8 @@ function WorkspaceSettings() {
       );
 
       if (!response.ok) {
-        const error = await response
-          .json()
-          .catch(() => ({ error: "Failed to update settings" }));
-        throw new Error(error.error || "Failed to update settings");
+        const body = await response.json().catch(() => null);
+        throw new Error(serverMessage(body) ?? `HTTP ${response.status}`);
       }
 
       return response.json();
@@ -224,7 +259,12 @@ function WorkspaceSettings() {
       setHasChanges(false);
     },
     onError: (error: Error) => {
-      toast.error(`Failed to update settings: ${error.message}`);
+      toast.error(
+        userMessage(
+          error,
+          timezoneChanged ? "save the timezone" : "save the workspace settings",
+        ),
+      );
     },
   });
 
@@ -288,7 +328,15 @@ function WorkspaceSettings() {
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
+    if (timezoneChanged) {
+      setConfirmTimezoneOpen(true);
+      return;
+    }
+    void saveSettings();
+  };
+
+  const saveSettings = async () => {
     // Upload logo first if changed
     if (logoFile) {
       await uploadLogoMutation.mutateAsync(logoFile);
@@ -474,6 +522,30 @@ function WorkspaceSettings() {
             </div>
           )}
         </div>
+
+        <AlertDialog
+          open={confirmTimezoneOpen}
+          onOpenChange={setConfirmTimezoneOpen}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Change the workspace timezone?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Day boundaries move with the timezone, so already-logged time
+                may move to a different day and billing periods may end at a
+                different moment.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={() => void saveSettings()}>
+                Change timezone
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* Workspace Info Card */}
         <Card>
@@ -822,12 +894,37 @@ function WorkspaceSettings() {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="timezone">Timezone</Label>
-                <Input
-                  id="timezone"
+                <Select
                   value={formData.timezone || "UTC"}
-                  onChange={(e) => handleChange("timezone", e.target.value)}
-                  placeholder="UTC"
-                />
+                  onValueChange={(value) => handleChange("timezone", value)}
+                  disabled={!canManageSettings}
+                >
+                  <SelectTrigger id="timezone">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TIME_ZONES.map((zone) => (
+                      <SelectItem key={zone} value={zone}>
+                        {zone}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-sm text-muted-foreground">
+                  The workspace timezone decides which day time is logged
+                  against, and when billing periods end.
+                </p>
+                {!canManageSettings && (
+                  <p className="text-sm text-muted-foreground">
+                    Only workspace managers can change the timezone.
+                  </p>
+                )}
+                {timezoneChanged && (
+                  <p role="alert" className="text-sm text-amber-600">
+                    Changing the timezone re-draws day boundaries, so
+                    already-logged time may move to a different day.
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">

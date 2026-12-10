@@ -153,5 +153,8 @@ export default async function getWorkspaceSettings(
     updatedAt: workspace.workspace.updatedAt,
     memberCount: memberCount.length,
     ...settings,
+    // The column is the source of truth; any legacy settings.timezone is
+    // ignored so the page always shows the zone the billing logic uses.
+    timezone: workspace.workspace.timezone,
   };
 }

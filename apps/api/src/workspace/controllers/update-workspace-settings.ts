@@ -11,6 +11,17 @@ import {
   userTable,
 } from "../../database/schema";
 import { ForbiddenError, NotFoundError } from "../../core/ErrorHandler";
+import { ValidationError } from "../../utils/errors";
+
+/** True when `timeZone` is a zone the runtime can format dates in. */
+export function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Roles allowed to edit workspace settings, besides the workspace owner.
@@ -133,6 +144,22 @@ export default async function updateWorkspaceSettings(
     basicUpdates.description = updates.description;
   if (updates.slug !== undefined) basicUpdates.slug = updates.slug;
 
+  // The timezone is a real column (D19: it decides which day logged time
+  // belongs to, when billing periods end, and invoice-number years), not a
+  // JSONB preference. An invalid zone would make every day boundary throw at
+  // read time, far from here, so refuse it now.
+  if (updates.timezone !== undefined) {
+    if (!isValidTimeZone(updates.timezone)) {
+      throw new ValidationError("Invalid timezone", undefined, [
+        {
+          field: "timezone",
+          message: `"${updates.timezone}" is not a recognised IANA timezone`,
+        },
+      ]);
+    }
+    basicUpdates.timezone = updates.timezone;
+  }
+
   // Everything else goes to settings JSONB
   const settingsFields = [
     "allowMemberInvites",
@@ -148,7 +175,6 @@ export default async function updateWorkspaceSettings(
     "workingDays",
     "workingHoursStart",
     "workingHoursEnd",
-    "timezone",
     "dateFormat",
     "timeFormat",
     "enableAutomation",

@@ -26,6 +26,7 @@ import {
 } from "../middlewares/security-audit";
 import logger from "../utils/logger";
 import { getErrorMessage, statusCodeOf } from "../utils/error-utils";
+import { ValidationError } from "../utils/errors";
 
 const workspace = new Hono<{
   Variables: {
@@ -344,6 +345,9 @@ workspace.patch(
       // monitoring — a workspace-manager denied by the role check saw "server
       // error". CustomError carries the status the controller intended, so
       // honour it and reserve 500 for the unexpected.
+      // A ValidationError goes to the app error handler so the client gets the
+      // standard VAL_001 envelope with per-field errors.
+      if (error instanceof ValidationError) throw error;
       const status = statusCodeOf(error);
       if (status >= 500) {
         logger.error("Failed to update workspace settings:", error);
