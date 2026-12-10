@@ -2,7 +2,6 @@
  * ⏱️ Phase 7: Time Tracking & Activity Seed
  *
  * Creates:
- * - 300 time entries (last 30 days)
  * - 500 activity feed entries (last 90 days)
  * - User activity sessions
  * - Mood check-ins (last 30 days)
@@ -15,7 +14,6 @@ import { createId } from "@paralleldrive/cuid2";
 import { eq } from "drizzle-orm";
 import { getDatabase, initializeDatabase } from "../connection";
 import {
-  timeEntries,
   activities,
   userActivitySessions,
   moodCheckins,
@@ -70,49 +68,11 @@ export async function seedTimeAndActivity() {
       throw new Error("Workspace and users required. Run phases 1-3 first.");
     }
 
-    // 1. CREATE TIME ENTRIES
-    logger.info("⏱️ Creating time entries...");
+    // Time is deliberately NOT seeded: a time entry's project is
+    // required and billable, and invented hours would surface as unbilled
+    // value under every figure the billing features produce.
 
-    let timeEntryCount = 0;
-
-    for (const user of allUsers) {
-      // Each user has 30-50 time entries over last 30 days
-      const entryCount = randomInt(30, 50);
-
-      for (let i = 0; i < entryCount; i++) {
-        const task = randomElement(allTasks);
-        const startTime = randomDate(daysAgo(30), new Date());
-        const duration = randomInt(30, 480); // 30 min to 8 hours
-        const endTime = new Date(startTime.getTime() + duration * 60000);
-
-        await db.insert(timeEntries).values({
-          taskId: task?.id || null,
-          userEmail: user.email,
-          description: randomElement([
-            "Feature development",
-            "Bug fix",
-            "Code review",
-            "Meeting",
-            "Documentation",
-            "Testing",
-            "Planning",
-            "Research",
-          ]),
-          startTime,
-          endTime,
-          duration,
-          isActive: false,
-          createdAt: startTime,
-          updatedAt: endTime,
-        });
-
-        timeEntryCount++;
-      }
-
-      logger.info(`   ✅ ${user.name}: Created ${entryCount} time entries`);
-    }
-
-    // 2. CREATE ACTIVITIES
+    // 1. CREATE ACTIVITIES
     logger.info("\n📊 Creating activity feed...");
 
     let activityCount = 0;
@@ -154,7 +114,7 @@ export async function seedTimeAndActivity() {
 
     logger.info(`   ✅ Created ${activityCount} activity entries`);
 
-    // 3. CREATE ACTIVITY SESSIONS
+    // 2. CREATE ACTIVITY SESSIONS
     logger.info("\n🔄 Creating activity sessions...");
 
     let sessionCount = 0;
@@ -181,7 +141,7 @@ export async function seedTimeAndActivity() {
 
     logger.info(`   ✅ Created ${sessionCount} active sessions`);
 
-    // 4. CREATE MOOD CHECK-INS
+    // 3. CREATE MOOD CHECK-INS
     logger.info("\n😊 Creating mood check-ins...");
 
     let moodCount = 0;
@@ -215,7 +175,7 @@ export async function seedTimeAndActivity() {
 
     logger.info(`   ✅ Created ${moodCount} mood check-ins`);
 
-    // 5. CREATE MOOD ANALYTICS
+    // 4. CREATE MOOD ANALYTICS
     logger.info("\n📊 Creating mood analytics...");
 
     for (let i = 0; i < 30; i++) {
@@ -242,14 +202,12 @@ export async function seedTimeAndActivity() {
     logger.info("   ✅ Created 30 days of mood analytics");
 
     logger.info("\n✅ Phase 7 complete: Created time tracking and activities");
-    logger.info(`   ⏱️  Time Entries: ${timeEntryCount}`);
     logger.info(`   📊 Activities: ${activityCount}`);
     logger.info(`   🔄 Active Sessions: ${sessionCount}`);
     logger.info(`   😊 Mood Check-ins: ${moodCount}`);
     logger.info("   📊 Mood Analytics: 30 days");
 
     return {
-      timeEntryCount,
       activityCount,
     };
   } catch (error) {

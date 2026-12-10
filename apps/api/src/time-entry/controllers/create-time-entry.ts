@@ -1,7 +1,8 @@
 import { createId } from "@paralleldrive/cuid2";
 import { HTTPException } from "hono/http-exception";
+import { eq } from "drizzle-orm";
 import { getDatabase } from "../../database/connection";
-import { timeEntryTable } from "../../database/schema";
+import { taskTable, timeEntryTable, userTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 
 async function createTimeEntry({
@@ -10,26 +11,45 @@ async function createTimeEntry({
   description,
   startTime,
   endTime,
-  duration,
+  durationSeconds,
 }: {
   taskId: string;
   userEmail: string;
   description?: string;
   startTime: Date;
   endTime?: Date;
-  duration?: number;
+  durationSeconds?: number;
 }) {
   const db = getDatabase();
+
+  // The entry's identity is the user id and its work link is the project;
+  // this legacy route still receives an email and a task, so resolve both.
+  const [user] = await db
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.email, userEmail));
+  if (!user) {
+    throw new HTTPException(404, { message: "User not found" });
+  }
+  const [task] = await db
+    .select({ projectId: taskTable.projectId })
+    .from(taskTable)
+    .where(eq(taskTable.id, taskId));
+  if (!task) {
+    throw new HTTPException(404, { message: "Task not found" });
+  }
+
   const [createdTimeEntry] = await db
     .insert(timeEntryTable)
     .values({
       id: createId(),
       taskId,
-      userEmail,
+      projectId: task.projectId,
+      userId: user.id,
       description: description || "",
       startTime,
       endTime: endTime || null,
-      duration: duration || 0,
+      durationSeconds: durationSeconds || 0,
     })
     .returning();
 

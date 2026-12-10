@@ -730,10 +730,10 @@ async function getMetricsForPeriod(
   ];
   const [timeMetrics] = await db
     .select({
-      totalHours: sql<number>`COALESCE(SUM(${timeEntryTable.duration}), 0) / 3600`,
-      billableHours: sql<number>`COALESCE(SUM(${timeEntryTable.duration}), 0) / 3600`,
-      avgTimePerTask: sql<number>`AVG(${timeEntryTable.duration}) / 3600`,
-      timeUtilization: sql<number>`(COALESCE(SUM(${timeEntryTable.duration}), 0) / 3600) / NULLIF((COUNT(DISTINCT ${taskTable.userEmail}) * 40), 0)`,
+      totalHours: sql<number>`COALESCE(SUM(${timeEntryTable.durationSeconds}), 0) / 3600`,
+      billableHours: sql<number>`COALESCE(SUM(${timeEntryTable.durationSeconds}), 0) / 3600`,
+      avgTimePerTask: sql<number>`AVG(${timeEntryTable.durationSeconds}) / 3600`,
+      timeUtilization: sql<number>`(COALESCE(SUM(${timeEntryTable.durationSeconds}), 0) / 3600) / NULLIF((COUNT(DISTINCT ${taskTable.userEmail}) * 40), 0)`,
     })
     .from(timeEntryTable)
     .innerJoin(taskTable, eq(timeEntryTable.taskId, taskTable.id))
@@ -804,7 +804,7 @@ async function getAdvancedProjectHealth(
       completedTasks: sql<number>`COUNT(CASE WHEN ${taskTable.status} = 'done' THEN 1 END)`,
       overdueTasks: sql<number>`COUNT(CASE WHEN ${taskTable.dueDate} < CURRENT_TIMESTAMP AND ${taskTable.status} != 'done' THEN 1 END)`,
       teamSize: sql<number>`COUNT(DISTINCT ${taskTable.userEmail})`,
-      avgTimePerTask: sql<number>`AVG(CASE WHEN ${timeEntryTable.duration} > 0 THEN ${timeEntryTable.duration} END) / 3600`,
+      avgTimePerTask: sql<number>`AVG(CASE WHEN ${timeEntryTable.durationSeconds} > 0 THEN ${timeEntryTable.durationSeconds} END) / 3600`,
     })
     .from(projectTable)
     .leftJoin(
@@ -905,7 +905,7 @@ async function getEnhancedResourceUtilization(
       projectCount: sql<number>`COUNT(DISTINCT ${projectTable.id})`,
       taskCount: sql<number>`COUNT(${taskTable.id})`,
       completedTasks: sql<number>`COUNT(CASE WHEN ${taskTable.status} = 'done' THEN 1 END)`,
-      totalHours: sql<number>`COALESCE(SUM(${timeEntryTable.duration}), 0) / 3600`,
+      totalHours: sql<number>`COALESCE(SUM(${timeEntryTable.durationSeconds}), 0) / 3600`,
     })
     .from(userTable)
     .innerJoin(
@@ -1023,7 +1023,7 @@ async function getTimeSeriesData(
         .select({
           tasksCreated: count(),
           tasksCompleted: sql<number>`COUNT(CASE WHEN ${taskTable.status} = 'done' THEN 1 END)`,
-          hoursLogged: sql<number>`COALESCE(SUM(${timeEntryTable.duration}), 0) / 3600`,
+          hoursLogged: sql<number>`COALESCE(SUM(${timeEntryTable.durationSeconds}), 0) / 3600`,
           activeUsers: sql<number>`COUNT(DISTINCT ${taskTable.userEmail})`,
         })
         .from(taskTable)

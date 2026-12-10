@@ -6,7 +6,7 @@ import { timeEntryTable } from "../../database/schema";
 async function updateTimeEntry(
   timeEntryId: string,
   endTime: Date,
-  duration: number,
+  durationSeconds: number,
 ) {
   const db = getDatabase();
   const [existingTimeEntry] = await db
@@ -24,7 +24,7 @@ async function updateTimeEntry(
     .update(timeEntryTable)
     .set({
       endTime,
-      duration,
+      durationSeconds,
     })
     .where(eq(timeEntryTable.id, timeEntryId))
     .returning();

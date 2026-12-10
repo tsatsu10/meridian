@@ -153,6 +153,11 @@ export const workspaces = pgTable("workspaces", {
   // is undefined and an hour logged at 00:30 UTC belongs to no
   // particular day.
   timezone: text("timezone").notNull().default("UTC"),
+  // A running timer longer than this many seconds is flagged
+  // needs_review when stopped (default 10h).
+  plausibleDaySeconds: integer("plausible_day_seconds")
+    .notNull()
+    .default(36000),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -591,24 +596,108 @@ export const notifications = pgTable(
   }),
 );
 
-export const timeEntries = pgTable("time_entries", {
-  id: text("id")
-    .$defaultFn(() => createId())
-    .primaryKey(),
-  taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
-  userEmail: text("user_email")
-    .notNull()
-    .references(() => users.email, { onDelete: "cascade" }),
-  description: text("description"),
-  startTime: timestamp("start_time", { withTimezone: true }).notNull(),
-  endTime: timestamp("end_time", { withTimezone: true }),
-  duration: integer("duration").default(0),
-  isActive: boolean("is_active").default(false),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
-});
+/**
+ * Billable time. Time is seconds; money is integer minor units.
+ *
+ * `projectId` is required (task_id is optional): logging time against a
+ * project with no task is the common agency case, and an entry with no
+ * project has no engagement and therefore no rate. `userId` is the identity
+ * on a money row (0007 retired the users.email FK).
+ */
+export const timeEntries = pgTable(
+  "time_entries",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    description: text("description"),
+    startTime: timestamp("start_time", { withTimezone: true }).notNull(),
+    endTime: timestamp("end_time", { withTimezone: true }),
+    // Seconds. Renamed from `duration` (undocumented minutes) so every
+    // reader had to be revisited rather than silently change meaning.
+    durationSeconds: integer("duration_seconds").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(false),
+    // Fail closed: code that forgot the flag must not create money.
+    isBillable: boolean("is_billable").notNull().default(false),
+    billRate: integer("bill_rate"),
+    costRate: integer("cost_rate"),
+    invoiceId: text("invoice_id"),
+    billedAt: timestamp("billed_at", { withTimezone: true }),
+    // 'manual' | 'timer' | ...
+    source: text("source").notNull().default("manual"),
+    // 'open' | 'submitted' | 'approved' | 'rejected'; approved time is locked.
+    approvalState: text("approval_state").notNull().default("open"),
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
+    // Set when a timer ran longer than the workspace's plausible day.
+    needsReview: boolean("needs_review").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  },
+  (table) => ({
+    projectIdx: index("idx_time_entries_project").on(table.projectId),
+    userStartIdx: index("idx_time_entries_user_start").on(
+      table.userId,
+      table.startTime,
+    ),
+    unbilledIdx: index("idx_time_entries_unbilled").on(
+      table.projectId,
+      table.isBillable,
+      table.invoiceId,
+    ),
+    // One running timer per person, enforced by the database.
+    runningTimerIdx: uniqueIndex("uniq_running_timer")
+      .on(table.userId)
+      .where(sql`${table.isActive}`),
+  }),
+);
+
+/**
+ * Rate ladder rows. Nullable scope columns let one table serve every rung:
+ * engagement+person, engagement+role, engagement, person, workspace.
+ * Integer minor units.
+ */
+export const rateCards = pgTable(
+  "rate_cards",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    engagementId: text("engagement_id").references(() => engagements.id, {
+      onDelete: "cascade",
+    }),
+    userId: text("user_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
+    role: text("role"),
+    billRate: integer("bill_rate"),
+    costRate: integer("cost_rate"),
+    effectiveFrom: timestamp("effective_from", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    lookupIdx: index("idx_rate_cards_lookup").on(
+      table.workspaceId,
+      table.engagementId,
+      table.userId,
+    ),
+  }),
+);
 
 export const label = pgTable("label", {
   id: text("id")
@@ -1601,6 +1690,7 @@ export const taskTable = tasks;
 export const activityTable = activities;
 export const notificationTable = notifications;
 export const timeEntryTable = timeEntries;
+export const rateCardTable = rateCards;
 export const labelTable = label;
 export const roleAssignmentTable = roleAssignment;
 export const teamTable = teams;

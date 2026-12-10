@@ -134,9 +134,9 @@ async function getAnalytics({
   // 2. Time Metrics
   const [timeMetrics] = await db
     .select({
-      totalHours: sql<number>`COALESCE(SUM(${timeEntryTable.duration}), 0) / 3600`, // Convert seconds to hours
-      billableHours: sql<number>`COALESCE(SUM(${timeEntryTable.duration}), 0) / 3600`, // No billable field, so treat all as billable
-      avgTimePerTask: sql<number>`AVG(${timeEntryTable.duration}) / 3600`,
+      totalHours: sql<number>`COALESCE(SUM(${timeEntryTable.durationSeconds}), 0) / 3600`, // Convert seconds to hours
+      billableHours: sql<number>`COALESCE(SUM(${timeEntryTable.durationSeconds}), 0) / 3600`, // No billable field, so treat all as billable
+      avgTimePerTask: sql<number>`AVG(${timeEntryTable.durationSeconds}) / 3600`,
     })
     .from(timeEntryTable)
     .innerJoin(taskTable, eq(timeEntryTable.taskId, taskTable.id))
@@ -159,7 +159,7 @@ async function getAnalytics({
       completedTasks: sql<number>`COUNT(DISTINCT CASE WHEN ${taskTable.status} = 'done' THEN ${taskTable.id} END)`,
       overdueTasks: sql<number>`COUNT(DISTINCT CASE WHEN ${taskTable.dueDate} < CURRENT_TIMESTAMP AND ${taskTable.status} != 'done' THEN ${taskTable.id} END)`,
       teamSize: sql<number>`COUNT(DISTINCT ${taskTable.userEmail})`,
-      avgTimePerTask: sql<number>`AVG(CASE WHEN ${timeEntryTable.duration} > 0 THEN ${timeEntryTable.duration} END) / 3600`,
+      avgTimePerTask: sql<number>`AVG(CASE WHEN ${timeEntryTable.durationSeconds} > 0 THEN ${timeEntryTable.durationSeconds} END) / 3600`,
     })
     .from(projectTable)
     .leftJoin(taskTable, eq(taskTable.projectId, projectTable.id))
@@ -230,7 +230,7 @@ async function getAnalytics({
       projectCount: sql<number>`COUNT(DISTINCT ${projectTable.id})`,
       taskCount: sql<number>`COUNT(${taskTable.id})`,
       completedTasks: sql<number>`COUNT(CASE WHEN ${taskTable.status} = 'done' THEN 1 END)`,
-      totalHours: sql<number>`COALESCE(SUM(${timeEntryTable.duration}), 0) / 3600`,
+      totalHours: sql<number>`COALESCE(SUM(${timeEntryTable.durationSeconds}), 0) / 3600`,
     })
     .from(userTable)
     .innerJoin(
@@ -341,7 +341,7 @@ async function getAnalytics({
       .select({
         tasksCreated: sql<number>`COUNT(CASE WHEN ${taskTable.createdAt} >= ${dayStartTimestamp} AND ${taskTable.createdAt} < ${dayEndTimestamp} THEN 1 END)`,
         tasksCompleted: sql<number>`COUNT(CASE WHEN ${taskTable.createdAt} >= ${dayStartTimestamp} AND ${taskTable.createdAt} < ${dayEndTimestamp} AND ${taskTable.status} = 'done' THEN 1 END)`,
-        hoursLogged: sql<number>`COALESCE(SUM(CASE WHEN ${timeEntryTable.createdAt} >= ${dayStartTimestamp} AND ${timeEntryTable.createdAt} < ${dayEndTimestamp} THEN ${timeEntryTable.duration} END), 0) / 3600`,
+        hoursLogged: sql<number>`COALESCE(SUM(CASE WHEN ${timeEntryTable.createdAt} >= ${dayStartTimestamp} AND ${timeEntryTable.createdAt} < ${dayEndTimestamp} THEN ${timeEntryTable.durationSeconds} END), 0) / 3600`,
         activeUsers: sql<number>`COUNT(DISTINCT CASE WHEN ${taskTable.createdAt} >= ${dayStartTimestamp} AND ${taskTable.createdAt} < ${dayEndTimestamp} THEN ${taskTable.userEmail} END)`,
       })
       .from(taskTable)

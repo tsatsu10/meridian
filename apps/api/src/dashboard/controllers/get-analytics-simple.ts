@@ -121,7 +121,8 @@ async function getAnalyticsSimple({
 
   // Time metrics
   const totalHours =
-    timeEntries.reduce((sum, entry) => sum + (entry.duration || 0), 0) / 3600; // Convert seconds to hours
+    timeEntries.reduce((sum, entry) => sum + (entry.durationSeconds || 0), 0) /
+    3600; // Convert seconds to hours
   const avgTimePerTask = totalTasks > 0 ? totalHours / totalTasks : 0;
 
   // Project health analysis
@@ -172,8 +173,10 @@ async function getAnalyticsSimple({
       memberTasks.some((mt) => mt.id === te.taskId),
     );
     const memberHours =
-      memberTimeEntries.reduce((sum, entry) => sum + (entry.duration || 0), 0) /
-      3600;
+      memberTimeEntries.reduce(
+        (sum, entry) => sum + (entry.durationSeconds || 0),
+        0,
+      ) / 3600;
 
     return {
       userEmail: member.userEmail,

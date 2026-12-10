@@ -143,7 +143,7 @@ export async function getWorkspaceAnalytics(c: Context) {
     // Get time entries for the workspace
     const timeEntries = await db
       .select({
-        duration: timeEntryTable.duration,
+        durationSeconds: timeEntryTable.durationSeconds,
         createdAt: timeEntryTable.createdAt,
       })
       .from(timeEntryTable)
@@ -157,11 +157,11 @@ export async function getWorkspaceAnalytics(c: Context) {
       );
 
     type TimeRow = (typeof timeEntries)[number];
-    const totalMinutes = timeEntries.reduce(
-      (sum: number, entry: TimeRow) => sum + (entry.duration || 0),
+    const totalSeconds = timeEntries.reduce(
+      (sum: number, entry: TimeRow) => sum + (entry.durationSeconds || 0),
       0,
     );
-    const totalHours = totalMinutes / 60;
+    const totalHours = totalSeconds / 3600;
 
     // Generate productivity trend data
     const productivityTrend = [];
@@ -190,9 +190,9 @@ export async function getWorkspaceAnalytics(c: Context) {
       );
       const dayHours =
         dayTimeEntries.reduce(
-          (sum: number, entry: TimeRow) => sum + (entry.duration || 0),
+          (sum: number, entry: TimeRow) => sum + (entry.durationSeconds || 0),
           0,
-        ) / 60;
+        ) / 3600;
 
       productivityTrend.push({
         date: dateStr,

@@ -244,14 +244,22 @@ export const TimeEntrySchemas = {
     description: z.string().max(500, "Description too long").optional(),
     startTime: z.coerce.date(),
     endTime: z.coerce.date().optional(),
-    duration: z.number().min(0, "Duration cannot be negative").optional(),
+    // Seconds.
+    durationSeconds: z
+      .number()
+      .min(0, "Duration cannot be negative")
+      .optional(),
   }),
 
   updateTimeEntry: z.object({
     description: z.string().max(500, "Description too long").optional(),
     startTime: z.coerce.date().optional(),
     endTime: z.coerce.date().optional(),
-    duration: z.number().min(0, "Duration cannot be negative").optional(),
+    // Seconds.
+    durationSeconds: z
+      .number()
+      .min(0, "Duration cannot be negative")
+      .optional(),
   }),
 };
 

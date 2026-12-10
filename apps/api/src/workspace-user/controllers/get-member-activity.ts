@@ -132,14 +132,14 @@ export async function getMemberActivity(c: Context) {
       .select({
         id: timeEntryTable.id,
         taskId: timeEntryTable.taskId,
-        duration: timeEntryTable.duration,
+        durationSeconds: timeEntryTable.durationSeconds,
         startTime: timeEntryTable.startTime,
         description: timeEntryTable.description,
       })
       .from(timeEntryTable)
       .where(
         and(
-          eq(timeEntryTable.userEmail, member.userEmail),
+          eq(timeEntryTable.userId, member.userId),
           gte(timeEntryTable.startTime, oneMonthAgo),
         ),
       )
@@ -172,7 +172,9 @@ export async function getMemberActivity(c: Context) {
           new Date(entry.startTime).toISOString().split("T")[0] ?? "";
         const current = contributionMap.get(dateKey);
         if (current !== undefined) {
-          const hours = entry.duration ? Math.ceil(entry.duration / 3600) : 1; // Convert seconds to hours
+          const hours = entry.durationSeconds
+            ? Math.ceil(entry.durationSeconds / 3600)
+            : 1; // Convert seconds to hours
           contributionMap.set(dateKey, current + hours);
         }
       }
@@ -207,7 +209,7 @@ export async function getMemberActivity(c: Context) {
       );
 
       const totalHours = weekTimeEntries.reduce(
-        (sum, e) => sum + (e.duration ?? 0) / 3600,
+        (sum, e) => sum + (e.durationSeconds ?? 0) / 3600,
         0,
       );
 
@@ -226,7 +228,7 @@ export async function getMemberActivity(c: Context) {
 
     // Calculate total time logged
     const totalTimeLogged = timeEntries.reduce(
-      (sum, e) => sum + (e.duration ?? 0) / 3600,
+      (sum, e) => sum + (e.durationSeconds ?? 0) / 3600,
       0,
     );
 

@@ -8,16 +8,16 @@ async function getTimeEntriesByTaskId(taskId: string) {
     .select({
       id: timeEntryTable.id,
       taskId: timeEntryTable.taskId,
-      userEmail: timeEntryTable.userEmail,
+      userEmail: userTable.email,
       userName: userTable.name,
       description: timeEntryTable.description,
       startTime: timeEntryTable.startTime,
       endTime: timeEntryTable.endTime,
-      duration: timeEntryTable.duration,
+      durationSeconds: timeEntryTable.durationSeconds,
       createdAt: timeEntryTable.createdAt,
     })
     .from(timeEntryTable)
-    .leftJoin(userTable, eq(timeEntryTable.userEmail, userTable.email))
+    .leftJoin(userTable, eq(timeEntryTable.userId, userTable.id))
     .where(eq(timeEntryTable.taskId, taskId))
     .orderBy(timeEntryTable.startTime);
 

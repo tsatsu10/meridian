@@ -91,7 +91,7 @@ export async function getProjectAnalytics(c: Context) {
     // Get time metrics - need to join with tasks to get project data
     const timeEntries = await db
       .select({
-        duration: timeEntryTable.duration,
+        durationSeconds: timeEntryTable.durationSeconds,
         createdAt: timeEntryTable.createdAt,
       })
       .from(timeEntryTable)
@@ -103,11 +103,11 @@ export async function getProjectAnalytics(c: Context) {
         ),
       );
 
-    const totalMinutes = timeEntries.reduce(
-      (sum, entry) => sum + (entry.duration || 0),
+    const totalSeconds = timeEntries.reduce(
+      (sum, entry) => sum + (entry.durationSeconds || 0),
       0,
     );
-    const totalHours = totalMinutes / 60;
+    const totalHours = totalSeconds / 3600;
     const avgCompletionTime =
       taskMetrics.completed > 0 ? totalHours / taskMetrics.completed : 0;
 
@@ -137,6 +137,7 @@ export async function getProjectAnalytics(c: Context) {
         ? await db
             .select({
               userEmail: workspaceUserTable.userEmail,
+              userId: workspaceUserTable.userId,
               userName: userTable.name,
               role: workspaceUserTable.role,
             })
@@ -167,23 +168,23 @@ export async function getProjectAnalytics(c: Context) {
         // Get member's time entries
         const memberTimeEntries = await db
           .select({
-            duration: timeEntryTable.duration,
+            durationSeconds: timeEntryTable.durationSeconds,
           })
           .from(timeEntryTable)
           .innerJoin(taskTable, eq(timeEntryTable.taskId, taskTable.id))
           .where(
             and(
               eq(taskTable.projectId, projectId),
-              eq(timeEntryTable.userEmail, member.userEmail),
+              eq(timeEntryTable.userId, member.userId),
               gte(timeEntryTable.createdAt, startDate),
             ),
           );
 
-        const totalMinutes = memberTimeEntries.reduce(
-          (sum, entry) => sum + (entry.duration || 0),
+        const totalSeconds = memberTimeEntries.reduce(
+          (sum, entry) => sum + (entry.durationSeconds || 0),
           0,
         );
-        const totalHours = totalMinutes / 60;
+        const totalHours = totalSeconds / 3600;
 
         return {
           email: member.userEmail,

@@ -144,13 +144,13 @@ describe("Validator", () => {
         startTime: new Date("2024-01-01T09:00:00Z"),
         endTime: new Date("2024-01-01T17:00:00Z"),
         description: "Work on feature",
-        duration: 8,
+        durationSeconds: 28800,
       };
 
       const result = Validator.validate(TimeEntrySchemas.createTimeEntry, data);
 
       expect(result.taskId).toBe("task_123");
-      expect(result.duration).toBe(8);
+      expect(result.durationSeconds).toBe(28800);
     });
   });
 

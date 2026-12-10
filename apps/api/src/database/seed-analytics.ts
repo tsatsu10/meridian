@@ -7,7 +7,6 @@ import {
   userTable,
   workspaceUserTable,
   roleAssignmentTable,
-  timeEntryTable,
 } from "./schema";
 import { eq } from "drizzle-orm";
 import logger from "../utils/logger";
@@ -265,35 +264,13 @@ export async function seedAnalyticsData(options: SeedOptions = {}) {
           })
           .returning();
 
-        // 5. Create time entries for completed and in-progress tasks
-        if (isDone || status === "in-progress") {
-          const hoursSpent = Math.random() * 8 + 1; // 1-9 hours
-          const timeEntryCount = Math.floor(Math.random() * 3) + 1; // 1-3 time entries per task
-
-          for (let e = 0; e < timeEntryCount; e++) {
-            const entryHours = hoursSpent / timeEntryCount;
-            const entryDaysAgo =
-              taskDaysAgo - Math.floor(Math.random() * (taskDaysAgo || 1));
-
-            const entryDate = new Date(
-              Date.now() - entryDaysAgo * 24 * 60 * 60 * 1000,
-            );
-            await db.insert(timeEntryTable).values({
-              id: `time-${projectIndex}-${t}-${e}-${Date.now()}`,
-              taskId: task.id,
-              userEmail: assignee,
-              duration: Math.floor(entryHours * 3600), // Convert to seconds
-              description: `Time entry ${e + 1} for task`,
-              createdAt: entryDate,
-              updatedAt: entryDate,
-            });
-          }
-        }
+        // Time entries are deliberately not seeded: an entry needs a real
+        // project and rate, and invented hours would read as unbilled value.
 
         totalTasks++;
       }
     }
-    logger.debug(`\n✅ Created ${totalTasks} tasks with time entries`);
+    logger.debug(`\n✅ Created ${totalTasks} tasks`);
 
     // 6. Summary
     logger.debug("\n📊 Analytics Data Seed Complete!");

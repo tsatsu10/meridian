@@ -56,14 +56,19 @@ const timeEntry = new Hono<{
       "json",
       z.object({
         endTime: z.string(),
-        duration: z.number(),
+        // Seconds.
+        durationSeconds: z.number().int().min(0),
       }),
     ),
     async (c) => {
       const { id } = c.req.valid("param");
-      const { endTime, duration } = c.req.valid("json");
+      const { endTime, durationSeconds } = c.req.valid("json");
 
-      const timeEntry = await updateTimeEntry(id, new Date(endTime), duration);
+      const timeEntry = await updateTimeEntry(
+        id,
+        new Date(endTime),
+        durationSeconds,
+      );
 
       return c.json(timeEntry);
     },
