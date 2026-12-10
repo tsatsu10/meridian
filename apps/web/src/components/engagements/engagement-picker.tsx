@@ -53,8 +53,8 @@ export function EngagementPicker({
   const canViewClients = hasPermission("canViewClients");
 
   // includeArchived lets us still name the project's current engagement if it
-  // has since been closed or archived; every other such engagement is dropped
-  // because the server refuses to attach to it.
+  // has since been closed or archived, or its client archived; every other
+  // such engagement is dropped because the server refuses to attach to it.
   const {
     data: engagements,
     isLoading,
@@ -73,8 +73,16 @@ export function EngagementPicker({
     for (const e of engagements ?? []) {
       const closed = e.status === "closed";
       const isCurrent = e.id === value;
-      if ((e.isArchived || closed) && !isCurrent) continue;
-      const suffix = e.isArchived ? " (archived)" : closed ? " (closed)" : "";
+      if ((e.isArchived || closed || e.clientIsArchived) && !isCurrent) {
+        continue;
+      }
+      const suffix = e.isArchived
+        ? " (archived)"
+        : closed
+          ? " (closed)"
+          : e.clientIsArchived
+            ? " (client archived)"
+            : "";
       const list = byClient.get(e.clientName) ?? [];
       list.push({
         id: e.id,

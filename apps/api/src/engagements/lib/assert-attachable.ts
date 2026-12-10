@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { authorizeWorkspace, CLIENT_READ } from "../../clients/lib/authorize";
 import { getDatabase } from "../../database/connection";
-import { engagementTable } from "../../database/schema";
+import { clientTable, engagementTable } from "../../database/schema";
 import { NotFoundError, ValidationError } from "../../utils/errors";
 
 /**
@@ -16,6 +16,8 @@ import { NotFoundError, ValidationError } from "../../utils/errors";
  *   clause; anything else is a 404, never confirming another tenant's row.
  * - an archived or closed engagement is finished: new work attached to it
  *   would silently become unbillable (400).
+ * - so is any engagement of an archived client: archiving a client means "we
+ *   no longer work for them" (400, same field error).
  */
 export async function assertEngagementAttachable(
   userEmail: string | undefined,
@@ -30,8 +32,16 @@ export async function assertEngagementAttachable(
     .select({
       status: engagementTable.status,
       isArchived: engagementTable.isArchived,
+      clientIsArchived: clientTable.isArchived,
     })
     .from(engagementTable)
+    .innerJoin(
+      clientTable,
+      and(
+        eq(clientTable.id, engagementTable.clientId),
+        eq(clientTable.workspaceId, workspaceId),
+      ),
+    )
     .where(
       and(
         eq(engagementTable.id, engagementId),
@@ -40,6 +50,14 @@ export async function assertEngagementAttachable(
     )
     .limit(1);
   if (!engagement) throw new NotFoundError("Engagement");
+
+  if (engagement.clientIsArchived) {
+    const message =
+      "This engagement's client is archived, so new work can't be attached to it.";
+    throw new ValidationError(message, undefined, [
+      { field: "engagementId", message },
+    ]);
+  }
 
   if (engagement.isArchived || engagement.status === "closed") {
     const message =

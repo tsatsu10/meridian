@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { getDatabase } from "../../database/connection";
 import { type Engagement, engagementTable } from "../../database/schema";
-import { type EngagementDto, toEngagementDto } from "../lib/engagement-dto";
+import {
+  type EngagementClientRef,
+  type EngagementDto,
+  toEngagementDto,
+} from "../lib/engagement-dto";
 import type { UpdateEngagementInput } from "../lib/validation";
 import { assertValidEngagement } from "../lib/validate-engagement";
 
@@ -26,7 +30,7 @@ const RETAINER_ONLY_DEFAULTS = {
  */
 async function updateEngagement(
   existing: Engagement,
-  clientName: string,
+  client: EngagementClientRef,
   patch: UpdateEngagementInput,
 ): Promise<EngagementDto> {
   const typeChanged = patch.type !== undefined && patch.type !== existing.type;
@@ -49,7 +53,7 @@ async function updateEngagement(
     .where(eq(engagementTable.id, existing.id))
     .returning();
   if (!row) throw new Error("Engagement update returned no row");
-  return toEngagementDto(row, clientName);
+  return toEngagementDto(row, client);
 }
 
 export default updateEngagement;

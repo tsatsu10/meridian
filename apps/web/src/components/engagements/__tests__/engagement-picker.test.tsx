@@ -32,6 +32,7 @@ function engagement(over: Partial<EngagementDto>): EngagementDto {
     id: "e1",
     clientId: "c1",
     clientName: "Acme",
+    clientIsArchived: false,
     name: "Website retainer",
     type: "retainer",
     status: "active",
@@ -136,6 +137,36 @@ describe("EngagementPicker", () => {
     expect(
       screen.queryByRole("option", { name: "Old archived" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("omits engagements whose client is archived, unless one is the current value", async () => {
+    respondWith([
+      engagement({ id: "e1", name: "Live work" }),
+      engagement({
+        id: "e2",
+        clientName: "Former Co",
+        name: "Former retainer",
+        clientIsArchived: true,
+      }),
+      engagement({
+        id: "e3",
+        clientName: "Former Co",
+        name: "Former build",
+        clientIsArchived: true,
+      }),
+    ]);
+    render(
+      <EngagementPicker workspaceId="ws-1" value="e3" onChange={noop} />,
+      { wrapper },
+    );
+    await screen.findByRole("option", { name: "Live work" });
+    expect(
+      screen.queryByRole("option", { name: /Former retainer/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Former build (client archived)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toHaveValue("e3");
   });
 
   it("omits closed engagements", async () => {

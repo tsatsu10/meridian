@@ -69,13 +69,13 @@ const engagements = new Hono<{ Variables: { userEmail: string } }>()
     zValidator("json", updateEngagementSchema, rejectInvalid),
     async (c) => {
       const { id } = c.req.valid("param");
-      const { engagement, clientName } = await loadAuthorizedEngagement(
+      const { engagement, client } = await loadAuthorizedEngagement(
         c.get("userEmail"),
         id,
         CLIENT_WRITE,
       );
       return c.json(
-        await updateEngagement(engagement, clientName, c.req.valid("json")),
+        await updateEngagement(engagement, client, c.req.valid("json")),
       );
     },
   )
@@ -84,12 +84,12 @@ const engagements = new Hono<{ Variables: { userEmail: string } }>()
     zValidator("param", idParamSchema, rejectInvalid),
     async (c) => {
       const { id } = c.req.valid("param");
-      const { engagement, clientName } = await loadAuthorizedEngagement(
+      const { engagement, client } = await loadAuthorizedEngagement(
         c.get("userEmail"),
         id,
         CLIENT_WRITE,
       );
-      return c.json(await archiveEngagement(engagement.id, clientName));
+      return c.json(await archiveEngagement(engagement.id, client));
     },
   )
   .post(
@@ -97,19 +97,12 @@ const engagements = new Hono<{ Variables: { userEmail: string } }>()
     zValidator("param", idParamSchema, rejectInvalid),
     async (c) => {
       const { id } = c.req.valid("param");
-      const { engagement, clientName } = await loadAuthorizedEngagement(
+      const { engagement, client } = await loadAuthorizedEngagement(
         c.get("userEmail"),
         id,
         CLIENT_WRITE,
       );
-      return c.json(
-        await restoreEngagement(
-          engagement.id,
-          engagement.workspaceId,
-          engagement.clientId,
-          clientName,
-        ),
-      );
+      return c.json(await restoreEngagement(engagement.id, client));
     },
   );
 

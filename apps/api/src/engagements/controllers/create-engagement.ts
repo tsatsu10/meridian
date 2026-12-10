@@ -38,7 +38,7 @@ async function createEngagement(
     .values(input)
     .returning();
   if (!row) throw new Error("Engagement insert returned no row");
-  return toEngagementDto(row, client.name);
+  return toEngagementDto(row, client);
 }
 
 export default createEngagement;

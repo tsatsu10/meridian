@@ -55,6 +55,8 @@ describe.skipIf(!dbAvailable)("project engagement (integration)", () => {
   let archivedEngagement = "";
   let closedEngagement = "";
   let foreignEngagement = "";
+  /** A live engagement whose client is archived. */
+  let archivedClientEngagement = "";
 
   function call(as: Who, path: string, method = "GET", body?: unknown) {
     return app.request(path, {
@@ -192,6 +194,16 @@ describe.skipIf(!dbAvailable)("project engagement (integration)", () => {
       foreignClientId,
       "Foreign Engagement",
     );
+    const formerClientId = await insertClient(workspaceId, "Former Co");
+    archivedClientEngagement = await insertEngagement(
+      workspaceId,
+      formerClientId,
+      "Former retainer",
+    );
+    await getDatabase()
+      .update(clientTable)
+      .set({ isArchived: true })
+      .where(eq(clientTable.id, formerClientId));
   }, 120_000);
 
   afterAll(async () => {
@@ -243,6 +255,38 @@ describe.skipIf(!dbAvailable)("project engagement (integration)", () => {
         createBody({ engagementId: engagementA }),
       );
       expect(res.status).toBe(403);
+    });
+
+    it("refuses an engagement whose CLIENT is archived (400 on engagementId)", async () => {
+      const res = await call(
+        "manager",
+        "/api/projects",
+        "POST",
+        createBody({ engagementId: archivedClientEngagement }),
+      );
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.code).toBe("VAL_001");
+      expect(body.error.errors).toEqual([
+        { field: "engagementId", message: expect.stringMatching(/archived/) },
+      ]);
+    });
+
+    it("tells the picker which engagements belong to archived clients", async () => {
+      const res = await call(
+        "manager",
+        `/api/engagements?workspaceId=${workspaceId}&includeArchived=true`,
+      );
+      const rows = (await res.json()) as {
+        id: string;
+        clientIsArchived: boolean;
+      }[];
+      expect(
+        rows.find((e) => e.id === archivedClientEngagement)?.clientIsArchived,
+      ).toBe(true);
+      expect(rows.find((e) => e.id === engagementA)?.clientIsArchived).toBe(
+        false,
+      );
     });
   });
 
@@ -307,6 +351,19 @@ describe.skipIf(!dbAvailable)("project engagement (integration)", () => {
       const body = await res.json();
       expect(body.error.code).toBe("VAL_001");
       expect(body.error.message).toMatch(/ended/);
+      expect(await engagementOf(id)).toBeNull();
+    });
+
+    it("refuses an engagement whose CLIENT is archived (400 on engagementId)", async () => {
+      const id = await insertProject("To archived client", null);
+      const res = await call(
+        "manager",
+        `/api/projects/${id}`,
+        "PUT",
+        updateBody({ engagementId: archivedClientEngagement }),
+      );
+      expect(res.status).toBe(400);
+      expect((await res.json()).error.errors[0].field).toBe("engagementId");
       expect(await engagementOf(id)).toBeNull();
     });
 

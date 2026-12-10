@@ -22,6 +22,7 @@ const saved = (over: Partial<EngagementDto> = {}): EngagementDto => ({
   id: "e1",
   clientId: "c1",
   clientName: "Acme",
+  clientIsArchived: false,
   name: "Work",
   type: "fixed_fee",
   status: "draft",

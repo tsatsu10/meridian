@@ -96,6 +96,7 @@ function engagement(overrides: Partial<EngagementDto>): EngagementDto {
     id: "e-1",
     clientId: "c-1",
     clientName: "Globex",
+    clientIsArchived: false,
     name: "Support retainer",
     type: "retainer",
     status: "active",

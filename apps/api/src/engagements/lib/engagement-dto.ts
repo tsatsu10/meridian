@@ -10,6 +10,8 @@ export type EngagementDto = {
   id: string;
   clientId: string;
   clientName: string;
+  /** The client is archived: the engagement takes no new work (F4). */
+  clientIsArchived: boolean;
   name: string;
   type: string;
   status: string;
@@ -28,14 +30,18 @@ export type EngagementDto = {
   createdAt: Date;
 };
 
+/** The two facts about the client every engagement response carries. */
+export type EngagementClientRef = { name: string; isArchived: boolean };
+
 export function toEngagementDto(
   row: Engagement,
-  clientName: string,
+  client: EngagementClientRef,
 ): EngagementDto {
   return {
     id: row.id,
     clientId: row.clientId,
-    clientName,
+    clientName: client.name,
+    clientIsArchived: client.isArchived,
     name: row.name,
     type: row.type,
     status: row.status,

@@ -50,6 +50,8 @@ export type EngagementDto = {
   id: string;
   clientId: string;
   clientName: string;
+  /** The client is archived; the engagement takes no new projects. */
+  clientIsArchived: boolean;
   name: string;
   type: string;
   status: string;

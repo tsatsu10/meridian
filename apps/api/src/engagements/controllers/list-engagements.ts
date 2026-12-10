@@ -10,7 +10,10 @@ async function listEngagements(
   includeArchived: boolean,
 ): Promise<EngagementDto[]> {
   const rows = await getDatabase()
-    .select({ engagement: engagementTable, clientName: clientTable.name })
+    .select({
+      engagement: engagementTable,
+      client: { name: clientTable.name, isArchived: clientTable.isArchived },
+    })
     .from(engagementTable)
     .innerJoin(clientTable, eq(clientTable.id, engagementTable.clientId))
     .where(
@@ -22,7 +25,7 @@ async function listEngagements(
     )
     .orderBy(asc(clientTable.name), desc(engagementTable.createdAt));
 
-  return rows.map((r) => toEngagementDto(r.engagement, r.clientName));
+  return rows.map((r) => toEngagementDto(r.engagement, r.client));
 }
 
 export default listEngagements;
