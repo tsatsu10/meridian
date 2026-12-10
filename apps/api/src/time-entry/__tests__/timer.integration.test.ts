@@ -533,10 +533,11 @@ describe.skipIf(!dbAvailable)("timer (integration)", () => {
       let p2EntryId = "";
 
       beforeAll(async () => {
-        p1EntryId = (await startTimer({ userId, projectId })).id;
-        p2EntryId = (await startTimer({ userId, projectId: otherProjectId }))
-          .id;
-        await stopTimer({ userId });
+        // The contractor's own entries: R30 hides a colleague's entry from
+        // them regardless of project, so own entries isolate the R21 rule.
+        const own = users.contractor.id;
+        p1EntryId = (await startTimer({ userId: own, projectId })).id;
+        await stopTimer({ userId: own });
       });
 
       it("lets a contractor start a timer on a project in its projectIds", async () => {
@@ -567,6 +568,19 @@ describe.skipIf(!dbAvailable)("timer (integration)", () => {
       });
 
       it("answers 404 for an entry on a project outside them, 200 inside", async () => {
+        // Inserted here, not in beforeAll: starting a timer on P2 is itself
+        // refused for this contractor and the start test asserts none exists.
+        const [p2] = await getDatabase()
+          .insert(timeEntryTable)
+          .values({
+            projectId: otherProjectId,
+            userId: users.contractor.id,
+            startTime: new Date("2026-03-01T00:00:00Z"),
+            endTime: new Date("2026-03-01T01:00:00Z"),
+            durationSeconds: 3600,
+          })
+          .returning();
+        p2EntryId = p2?.id ?? "";
         const outside = await call(
           "contractor",
           `/api/time-entry/${p2EntryId}`,

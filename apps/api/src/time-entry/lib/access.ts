@@ -1,5 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
-import { CLIENT_WRITE } from "../../clients/lib/authorize";
+import { CLIENT_READ, CLIENT_WRITE } from "../../clients/lib/authorize";
 import { getDatabase } from "../../database/connection";
 import {
   projectTable,
@@ -183,6 +183,20 @@ async function maySeeCost(
   workspaceId: string,
 ): Promise<boolean> {
   return (await checkWorkspacePermission(userEmail, workspaceId, CLIENT_WRITE))
+    .allowed;
+}
+
+/**
+ * Whether the caller may see other people's time entries in a workspace
+ * (R30): canViewClients, with the workspace custom-permission override
+ * applied. Bill rates and descriptions are commercial; everyone else sees
+ * only their own entries.
+ */
+export async function maySeeColleaguesTime(
+  userEmail: string | undefined,
+  workspaceId: string,
+): Promise<boolean> {
+  return (await checkWorkspacePermission(userEmail, workspaceId, CLIENT_READ))
     .allowed;
 }
 

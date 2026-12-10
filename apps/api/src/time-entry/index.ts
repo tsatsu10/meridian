@@ -23,6 +23,7 @@ import stopTimer from "./controllers/stop-timer";
 import {
   authorizeProject,
   authorizeWorkspaceTracking,
+  maySeeColleaguesTime,
   presentEntry,
 } from "./lib/access";
 
@@ -165,9 +166,26 @@ const timeEntry = new Hono<{
         .where(eq(taskTable.id, taskId))
         .limit(1);
       if (!task) throw new NotFoundError("Task");
-      await authorizeProject(c.get("userEmail"), task.projectId, "Task");
-      // This projection carries no costRate, so R6 holds by construction.
-      return c.json(await getTimeEntriesByTaskId(taskId));
+      const email = c.get("userEmail");
+      const { workspaceId } = await authorizeProject(
+        email,
+        task.projectId,
+        "Task",
+      );
+      // R30: colleagues' entries only for canViewClients holders; everyone
+      // else sees their own. This projection carries no costRate (R6).
+      if (await maySeeColleaguesTime(email, workspaceId)) {
+        return c.json(await getTimeEntriesByTaskId(taskId));
+      }
+      const [caller] = email
+        ? await getDatabase()
+            .select({ id: userTable.id })
+            .from(userTable)
+            .where(eq(userTable.email, email))
+            .limit(1)
+        : [];
+      if (!caller) return c.json([]);
+      return c.json(await getTimeEntriesByTaskId(taskId, caller.id));
     },
   )
   .get(
@@ -201,7 +219,25 @@ const timeEntry = new Hono<{
     const email = c.get("userEmail");
     const entry = await getTimeEntry(id);
     if (!entry) throw new NotFoundError("Time entry");
-    await authorizeProject(email, entry.projectId, "Time entry");
+    const { workspaceId } = await authorizeProject(
+      email,
+      entry.projectId,
+      "Time entry",
+    );
+    // R30: another person's entry is a 404 (not a 403, so existence does not
+    // leak) unless the caller holds canViewClients in this workspace.
+    if (!(await maySeeColleaguesTime(email, workspaceId))) {
+      const [caller] = email
+        ? await getDatabase()
+            .select({ id: userTable.id })
+            .from(userTable)
+            .where(eq(userTable.email, email))
+            .limit(1)
+        : [];
+      if (!caller || caller.id !== entry.userId) {
+        throw new NotFoundError("Time entry");
+      }
+    }
     return c.json(await presentEntry(email, entry));
   });
 

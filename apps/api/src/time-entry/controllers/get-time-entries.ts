@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDatabase } from "../../database/connection";
 import { timeEntryTable, userTable } from "../../database/schema";
 
-async function getTimeEntriesByTaskId(taskId: string) {
+/** `onlyUserId` restricts the list to one person's own entries (R30). */
+async function getTimeEntriesByTaskId(taskId: string, onlyUserId?: string) {
   const db = getDatabase();
   const timeEntries = await db
     .select({
@@ -18,7 +19,14 @@ async function getTimeEntriesByTaskId(taskId: string) {
     })
     .from(timeEntryTable)
     .leftJoin(userTable, eq(timeEntryTable.userId, userTable.id))
-    .where(eq(timeEntryTable.taskId, taskId))
+    .where(
+      onlyUserId
+        ? and(
+            eq(timeEntryTable.taskId, taskId),
+            eq(timeEntryTable.userId, onlyUserId),
+          )
+        : eq(timeEntryTable.taskId, taskId),
+    )
     .orderBy(timeEntryTable.startTime);
 
   return timeEntries;
